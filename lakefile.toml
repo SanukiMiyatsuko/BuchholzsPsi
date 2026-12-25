@@ -1,0 +1,10 @@
+name = "BuchholzsPsi"
+version = "0.1.0"
+defaultTargets = ["buchholzspsi"]
+
+[[lean_lib]]
+name = "BuchholzsPsi"
+
+[[lean_exe]]
+name = "buchholzspsi"
+root = "Main"
