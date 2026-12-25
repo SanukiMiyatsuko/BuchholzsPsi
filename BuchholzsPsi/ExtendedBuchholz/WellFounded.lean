@@ -1,4 +1,4 @@
-/-! 項・順序・標準形 `isNF` の定義と、標準形の上で `<` が整礎なこと（`wf_NF`）。 -/
+/-! 項・順序・標準形 `isNF`・`dom`・`fund` の定義と、標準形の上で `<` と `fundStep` が整礎なこと。 -/
 
 inductive T where
 | Z
@@ -23,6 +23,41 @@ instance decLt : ∀ s t : T, Decidable (s < t)
   have := decLt s0 t0; have := decLt s1 t1; have := decLt s2 t2
   inferInstanceAs (Decidable (_ ∨ _ ∧ (_ ∨ _ ∧ _)))
 
+def iter (F : T → T) : T → T
+| Z => F Z
+| P _ _ s2 => F (iter F s2)
+
+inductive Cof where
+| zero
+| one
+| om
+| Om (l : T)
+
+/-- `dom s` と `fund s` の組。 -/
+def df : T → Cof × (T → T)
+| Z => (.zero, fun _ => Z)
+| P s0 s1 Z =>
+  match df s1 with
+  | (.zero, _) =>
+    match df s0 with
+    | (.zero, _) => (.one, fun _ => Z)
+    | (.one, f) => (.Om (f Z), id)
+    | (d, f) => (d, fun t => P (f t) Z Z)
+  | (.one, f) => (.om, iter (P s0 (f Z)))
+  | (.om, f) => (.om, fun t => P s0 (f t) Z)
+  | (.Om l, f) =>
+    if l < s0 then (.Om l, fun t => P s0 (f t) Z)
+    else (.om, fun t => P s0 (iter (fun x => f (P l x Z)) t) Z)
+| P s0 s1 s2 => ((df s2).1, fun t => P s0 s1 ((df s2).2 t))
+
+def dom (s : T) : Cof := (df s).1
+
+def fund (s : T) : T → T := (df s).2
+
+def index_Prop (l : T) : T → Prop
+| Z => True
+| P s0 _ s2 => s0 ≤ l ∧ index_Prop l s2
+
 /-- `G u t` の元がすべて `S` を満たす。 -/
 def B (u : T) (S : T → Prop) : T → Prop
 | Z => True
@@ -31,6 +66,9 @@ def B (u : T) (S : T → Prop) : T → Prop
 def isNF : T → Prop
 | Z => True
 | P s0 s1 s2 => isNF s0 ∧ isNF s1 ∧ isNF s2 ∧ B s0 (· < s1) s1 ∧ s2 < P s0 s1 s2
+
+def fundStep (b a : T) : Prop :=
+  a ≠ Z ∧ ∃ t : T, (∀ m, dom a = .Om m → index_Prop m t) ∧ b = fund a t
 
 namespace T
 
@@ -212,4 +250,78 @@ theorem _root_.wf_NF : WellFounded fun a b : {t : T // isNF t} => a.1 < b.1 :=
   ⟨fun t => Subrelation.accessible (fun {a _} h => ⟨W_of_isNF a.2, h⟩)
     (InvImage.accessible Subtype.val (W_acc (W_of_isNF t.2)))⟩
 
+/-- 1 段の枠 `P □ Z Z`・`P a □ Z`・`P a b □` の合成のうち、`dom` が `d` のまま外へ伝わるもの。 -/
+inductive Fr (d : Cof) : (T → T) → Prop where
+| hole : Fr d fun v => v
+| c0 {h} : d ≠ .one → Fr d h → Fr d fun v => P (h v) Z Z
+| c1 {a h} : d ≠ .one → (∀ l, d = .Om l → l < a) → Fr d h → Fr d fun v => P a (h v) Z
+| c2 {a b h} : Fr d h → Fr d fun v => P a b (h v)
+
+/-- `fund` が実際に書き換える部分項の、4 通りの形。 -/
+inductive Sh : T → Cof → (T → T) → Prop where
+| one : Sh (P Z Z Z) .one fun _ => Z
+| Om {k} : Fr .one k → Sh (P (k (P Z Z Z)) Z Z) (.Om (k Z)) fun v => v
+| succ {a k} : Fr .one k → Sh (P a (k (P Z Z Z)) Z) .om (iter (P a (k Z)))
+| lim {a k h} : Fr .one k → Fr (.Om (k Z)) h → a ≤ k Z →
+    Sh (P a (h (P (k (P Z Z Z)) Z Z)) Z) .om fun v => P a (iter (fun x => h (P (k Z) x Z)) v) Z
+
+theorem sh : ∀ s, s ≠ Z → ∃ c g h, Sh c (dom s) g ∧ Fr (dom s) h ∧ s = h c ∧
+    fund s = fun t => h (g t)
+| Z, h => absurd rfl h
+| P a b (P x y z), _ =>
+  have ⟨c, g, h, h1, h2, h3, h4⟩ := sh (P x y z) nofun
+  ⟨c, g, _, h1, .c2 h2, congrArg (P a b) h3, funext fun t => congrArg (P a b) (congrFun h4 t)⟩
+| P Z Z Z, _ => ⟨_, _, _, .one, .hole, rfl, rfl⟩
+| P (P x y z) Z Z, _ => by
+  obtain ⟨c, g, h, h1, h2, h3, h4⟩ := sh (P x y z) nofun
+  rw [h3] at h1 h2 h4 ⊢
+  simp only [dom, fund, df] at h1 h2 h4 ⊢
+  generalize df (h c) = p at *
+  obtain ⟨_ | _ | _ | _, f⟩ := p <;> cases h4
+  · cases h1
+  · cases h1; exact ⟨_, _, _, .Om h2, .hole, rfl, rfl⟩
+  all_goals exact ⟨c, g, _, h1, .c0 nofun h2, rfl, rfl⟩
+| P a (P x y z) Z, _ => by
+  obtain ⟨c, g, h, h1, h2, h3, h4⟩ := sh (P x y z) nofun
+  rw [h3] at h1 h2 h4 ⊢
+  simp only [dom, fund, df] at h1 h2 h4 ⊢
+  generalize df (h c) = p at *
+  obtain ⟨_ | _ | _ | l, f⟩ := p <;> cases h4
+  · cases h1
+  · cases h1; exact ⟨_, _, _, .succ h2, .hole, rfl, rfl⟩
+  · exact ⟨c, g, _, h1, .c1 nofun nofun h2, rfl, rfl⟩
+  · by_cases k : l < a <;> simp only [k, ite_true, ite_false]
+    · exact ⟨c, g, _, h1, .c1 nofun (fun | _, rfl => k) h2, rfl, rfl⟩
+    · cases h1; exact ⟨_, _, _, .lim ‹_› h2 ((total _ _).resolve_left k), .hole, rfl, rfl⟩
+
+theorem Fr.mono {d : Cof} {h : T → T} (hf : Fr d h) {x y : T} (hxy : x < y) : h x < h y := by
+  induction hf with
+  | hole => exact hxy
+  | c0 _ _ ih => exact .inl ih
+  | c1 _ _ _ ih => exact lt_P1 ih
+  | c2 _ ih => exact lt_P2 ih
+
+theorem Sh.lt {s t : T} {d : Cof} {g : T → T} (h : Sh s d g)
+    (ht : ∀ l, d = .Om l → index_Prop l t) : g t < s := by
+  cases h with
+  | one => trivial
+  | Om hk => cases t with
+    | Z => trivial
+    | P => exact .inl (le_lt (ht _ rfl).1 (hk.mono trivial))
+  | succ hk => cases t <;> exact lt_P1 (hk.mono trivial)
+  | lim hk hf _ => cases t <;> exact lt_P1 (hf.mono (.inl (hk.mono trivial)))
+
+theorem _root_.fundStep_lt {a b : T} : fundStep b a → b < a := by
+  intro ⟨h0, t, ht, hb⟩
+  have ⟨c, g, h, h1, h2, h3, h4⟩ := sh a h0
+  rw [hb, h4, h3]
+  exact h2.mono (h1.lt ht)
+
+theorem _root_.fundStep_wellFounded :
+    WellFounded fun b a : {t : T // isNF t} => fundStep b.1 a.1 :=
+  Subrelation.wf fundStep_lt wf_NF
+
 end T
+
+#print axioms wf_NF
+#print axioms fundStep_wellFounded
