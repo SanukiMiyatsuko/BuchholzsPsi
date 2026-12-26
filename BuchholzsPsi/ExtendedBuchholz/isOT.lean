@@ -2,6 +2,8 @@ import BuchholzsPsi.ExtendedBuchholz.isNF
 
 /-! `isOT`・`isSubOT` の定義と、`isOT a ↔ isNF a ∧ a < P (P Z Z Z) Z Z`、`isSubOT s ↔ isNF s`。 -/
 
+namespace ExtendedBuchholz
+
 open T
 
 def Lim : Nat → T
@@ -61,7 +63,7 @@ theorem exists_bound : ∀ x : T, ∃ n, ∀ m, n ≤ m → x < Lim m ∧ B Z (�
   exact ⟨n1 + n2 + n3 + 1, fun | m + 1, hm => ⟨.inl (h1 m (by omega)).1, (h3 _ (by omega)).2,
     fun _ => ⟨(h2 _ (by omega)).1, (h1 _ (by omega)).2, (h2 _ (by omega)).2⟩⟩⟩
 
-theorem _root_.isOT_iff {a : T} : isOT a ↔ isNF a ∧ a < P (P Z Z Z) Z Z := by
+theorem _root_.ExtendedBuchholz.isOT_iff {a : T} : isOT a ↔ isNF a ∧ a < P (P Z Z Z) Z Z := by
   refine ⟨isNF_of_isOT, fun ⟨h, h1⟩ => ?_⟩
   have ⟨n, hn⟩ : ∃ n, a < P Z (Lim n) Z := match a, h1 with
     | Z, _ => ⟨0, trivial⟩
@@ -72,7 +74,7 @@ theorem _root_.isOT_iff {a : T} : isOT a ↔ isNF a ∧ a < P (P Z Z Z) Z Z := b
 theorem isNF_of_isSubT {s y : T} (h : isSubT s y) : isNF y → isNF s := by
   induction h <;> simp_all [isNF]
 
-theorem _root_.isSubOT_iff_isNF (s : T) : isSubOT s ↔ isNF s := by
+theorem _root_.ExtendedBuchholz.isSubOT_iff_isNF (s : T) : isSubOT s ↔ isNF s := by
   refine ⟨fun ⟨_, hy, h⟩ => isNF_of_isSubT h (isNF_of_isOT hy).1, fun h => ?_⟩
   have ⟨n, hn⟩ := exists_bound s
   have ⟨h1, h2⟩ := hn n (Nat.le_refl n)
@@ -86,3 +88,5 @@ end T
 
 #print axioms isOT_iff
 #print axioms isSubOT_iff_isNF
+
+end ExtendedBuchholz

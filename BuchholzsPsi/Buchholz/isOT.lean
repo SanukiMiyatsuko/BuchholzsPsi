@@ -1,5 +1,9 @@
 import BuchholzsPsi.Buchholz.isNF
 
+/-! `isOT`・`isSubOT` の定義と、`isOT a ↔ isNF a ∧ a < P 1 Z Z`、`isSubOT s ↔ isNF s`。 -/
+
+namespace Buchholz
+
 open T
 
 section OT
@@ -85,3 +89,5 @@ end OT
 
 #print axioms isOT_iff
 #print axioms isSubOT_iff_isNF
+
+end Buchholz

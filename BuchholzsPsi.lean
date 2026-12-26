@@ -1,3 +1,12 @@
--- This module serves as the root of the `BuchholzsPsi` library.
--- Import modules here that should be built as part of the library.
-import BuchholzsPsi.Basic
+import BuchholzsPsi.Buchholz.WellFounded
+import BuchholzsPsi.Buchholz.isNF
+import BuchholzsPsi.Buchholz.isOT
+import BuchholzsPsi.Buchholz.isNFiff
+import BuchholzsPsi.ExtendedBuchholz.WellFounded
+import BuchholzsPsi.ExtendedBuchholz.isNF
+import BuchholzsPsi.ExtendedBuchholz.isOT
+import BuchholzsPsi.ExtendedBuchholz.level1iff
+import BuchholzsPsi.SideMushroom.WellFounded
+import BuchholzsPsi.SideMushroom.isNF
+import BuchholzsPsi.SideMushroom.isOT
+import BuchholzsPsi.SideMushroom.level2iff

@@ -1,7 +1,9 @@
-import BuchholzsPsi.SideMushroom.WellFounded
+import BuchholzsPsi.SideMushroom.isOT
 
-/-! 書き換えた定義が元の level2.lean の定義と同値なことの証明と、元の定義のままの五つの定理。
-`Orig` の中の定義は元のまま(`fund` の停止性の証明だけ書き直した)。 -/
+/-! 書き換えた定義が元の定義と同値なことの証明と、元の定義のままの五つの定理。
+`Orig` の中の定義は元のまま（`fund` の停止性の証明だけ書き直した）。 -/
+
+namespace SideMushroom
 
 open T
 
@@ -307,11 +309,16 @@ theorem le_iff {s t : T} : oLE.le s t ↔ s ≤ t := by
   change _ ↔ comp s t = .lt ∨ _
   cases comp s t <;> simp
 
-theorem iter_eq (F : T → T) : ∀ t, iter F t = _root_.iter F t
+theorem iter_eq (F : T → T) : ∀ t, iter F t = SideMushroom.iter F (F Z) t
 | Z => rfl
 | P _ _ t => congrArg F (iter_eq F t)
 
-theorem index_iff {l : Nat} : ∀ {t}, _root_.isNF t → t < M l → index_Prop (M l) t
+theorem it_eq (l : Nat) (K : T → T) : ∀ t, iter (fun x => K (P l x Z)) t =
+    K (SideMushroom.iter (fun w => P l (K w) Z) (P l Z Z) t)
+| Z => rfl
+| P _ _ t => congrArg (fun x => K (P l x Z)) (it_eq l K t)
+
+theorem index_iff {l : Nat} : ∀ {t}, SideMushroom.isNF t → t < M l → index_Prop (M l) t
 | Z, _, _ => .Z_holds
 | P _ _ _, h, h' => .P_holds _ _ _ (lt_iff.2 (.inl (h'.resolve_right (·.2.elim (not_lt_Z _) (not_lt_Z _ ·.2)))))
     (index_iff h.2.1 (T.trans h.2.2.1 h'))
@@ -327,7 +334,7 @@ theorem drop_cx {l L A p q y} (h : Fw (l + 1) L A p q) (h0 : y ≠ Z) (hy : inde
   | c2 h _ ih => exact ⟨nofun, by rw [drop, ite_eq_right fun h' => nn (idx_lt (lt_iff.1 (index_Prop_P.1 h').1)) h,
       ite_eq_right ih.1, ih.2]⟩
 
-theorem index_cx {l L X Y E p q} (h : Fw l L E p q) (hN : _root_.isNF (E (P l X Z))) (hM : E (P l X Z) < M l) :
+theorem index_cx {l L X Y E p q} (h : Fw l L E p q) (hN : SideMushroom.isNF (E (P l X Z))) (hM : E (P l X Z) < M l) :
     E (P l Y Z) ≠ Z ∧ index_Prop (M l) (E (P l Y Z)) := by
   have h0 {a b} (h : a ≤ l) : oLT.lt (P a b Z) (M l) := lt_iff.2 (.inl (Nat.lt_succ_of_le h))
   induction h with
@@ -341,60 +348,61 @@ def cof : D → Cof
 | .one _ => .one
 | .om _ => .om
 | .Mah l _ => .Mah l
-| .Om l L _ _ _ => .Om l L
+| .Om l h _ _ => .Om l (h (M l))
 
 def val (d : D) (t : T) : T :=
   match d with
   | .zero => Z
   | .one x => x
   | .om f | .Mah _ f => f t
-  | .Om _ _ _ A E => A (E t)
+  | .Om _ _ A E => A (E t)
 
 theorem map_eq (a : Nat) (g : T → T) : ∀ d : D, cof (d.map a g) = cof d ∧
     (cof d ≠ .zero → ∀ t, val (d.map a g) t = g (val d t))
 | .zero => ⟨rfl, fun h => (h rfl).elim⟩
 | .one _ | .om _ | .Mah _ _ => ⟨rfl, fun _ _ => rfl⟩
-| .Om l _ _ _ _ => by
+| .Om l _ _ _ => by
   simp only [D.map]
   split
   · subst a; exact ⟨rfl, fun _ _ => rfl⟩
   · exact ⟨rfl, fun _ _ => rfl⟩
 
-theorem df_Om : ∀ {x : T} {l L h A E}, df x = .Om l L h A E → df L = .Mah l h
-| P a b Z, l, L, h, A, E, e => by
-  have ih := @df_Om b
+theorem df_Om : ∀ {x : T} {l h A E}, SideMushroom.isNF x → df x = .Om l h A E → df (h (M l)) = .Mah l h
+| P a b Z, l, h, A, E, hN, e => by
+  have ih l h A E := @df_Om b l h A E hN.1
+  have hg := T.good hN.1
   simp only [df] at e
-  revert ih e
+  revert ih e hg
   cases hb : df b with
   | zero => cases a <;> (intro e _; cases e)
   | one | om => intro e _; cases e
   | Mah l f =>
-    intro e _
+    intro e _ ⟨_, h⟩
     dsimp only at e
     split at e
     · cases e
-    · split at e <;> cases e; exact hb
-  | Om l L h A E =>
-    intro e ih
+    · split at e <;> cases e; exact h ▸ hb
+  | Om l h A E =>
+    intro e ih _
     simp only [D.map] at e
     split at e
     · cases e
     · split at e
       · cases e
-      · split at e <;> cases e <;> exact ih rfl
-| P a b (P i x y), l, L, h, A, E, e => by
-  have ih := @df_Om (P i x y)
+      · split at e <;> cases e <;> exact ih _ _ _ _ rfl
+| P a b (P i x y), l, h, A, E, hN, e => by
+  have ih l h A E := @df_Om (P i x y) l h A E hN.2.1
   have e : (df (P i x y)).map a (P a b) = _ := e
   revert ih e
   cases df (P i x y) with
   | zero | one | om | Mah => exact fun _ => nofun
-  | Om l L h A E =>
+  | Om l h A E =>
     intro ih e
     simp only [D.map] at e
-    split at e <;> cases e <;> exact ih rfl
+    split at e <;> cases e <;> exact ih _ _ _ _ rfl
 
 /-- 標準形の上では `dom`・`fund` は `df` から読み取ったものと一致する。 -/
-theorem df_eq : ∀ {s : T}, _root_.isNF s → dom s = cof (df s) ∧ ∀ t, fund s t = val (df s) t
+theorem df_eq : ∀ {s : T}, SideMushroom.isNF s → dom s = cof (df s) ∧ ∀ t, fund s t = val (df s) t
 | Z, _ => ⟨rfl, fun t => by simp [fund, val, df]⟩
 | P a b Z, hN => by
   have ⟨h1, h2⟩ := df_eq hN.1
@@ -406,19 +414,19 @@ theorem df_eq : ∀ {s : T}, _root_.isNF s → dom s = cof (df s) ∧ ∀ t, fun
     | zero => cases a <;> exact fun _ => rfl
     | one | om => exact fun _ => rfl
     | Mah l f =>
-      intro _
+      intro ⟨_, h'⟩
       obtain h | rfl | h := Nat.lt_trichotomy a l
       · simp [cof, h, Nat.le_of_lt h]
-      · simp [cof]
+      · simp [cof, h']
       · simp [cof, Nat.not_le_of_lt h, Nat.lt_asymm h, Nat.ne_of_gt h]
-    | Om l L h' A E =>
+    | Om l h' A E =>
       intro _
       simp only [cof, lt_iff, lt_P, irrefl, and_false, or_false]
       by_cases h : a < l
       · simp [h]
-      by_cases h1 : a = l ∧ b < L
+      by_cases h1 : a = l ∧ b < h' (M l)
       · simp [h1]
-      · simp only [h, h1, or_self, ite_false]; exact (map_eq a (P a · Z) (.Om l L h' A E)).1.symm
+      · simp only [h, h1, or_self, ite_false]; exact (map_eq a (P a · Z) (.Om l h' A E)).1.symm
   refine ⟨key, fun t => ?_⟩
   rw [fund.eq_def]
   simp only [ite_true, df, h2]
@@ -429,33 +437,34 @@ theorem df_eq : ∀ {s : T}, _root_.isNF s → dom s = cof (df s) ∧ ∀ t, fun
   · rename_i l f
     intro _
     obtain h | rfl | h := Nat.lt_trichotomy a l
-    · simp [h, Nat.le_of_lt h, val, iter_eq]
+    · simp [h, Nat.le_of_lt h, val, it_eq]
     · simp [val]
     · simp [Nat.not_le_of_lt h, Nat.lt_asymm h, Nat.ne_of_gt h, val]
-  · rename_i l L h A E
-    intro ⟨hg, hA, hE, hM, hb, hh, hL⟩
-    have hNP : _root_.isNF (E (P l L Z)) := (hA _).nf (hb ▸ hN.1)
+  · rename_i l h A E
+    intro ⟨⟨hg, hA, hE, hM, hh⟩, hb⟩
+    have hNP : SideMushroom.isNF (E (P l (h (M l)) Z)) := (hA _).nf (hb ▸ hN.1)
     have hNL := ((hE _).nf hNP).1
-    have hs : T.size L < T.size b := hb ▸ Nat.lt_of_succ_le ((hg (P l L Z)).size_le)
+    have hs : T.size (h (M l)) < T.size b := hb ▸ Nat.lt_of_succ_le ((hg (P l (h (M l)) Z)).size_le)
     have h3 := (df_eq hNL).2
-    rw [df_Om e] at h3
-    have h0 : (oLT.lt (P a b Z) (P l L Z)) ↔ a < l ∨ a = l ∧ b < L := by simp [lt_iff, lt_P, irrefl]
+    rw [df_Om hN.1 e] at h3
+    have h0 : (oLT.lt (P a b Z) (P l (h (M l)) Z)) ↔ a < l ∨ a = l ∧ b < h (M l) := by simp [lt_iff, lt_P, irrefl]
     simp only [h0]
     by_cases h1 : a < l
-    · simp [h1, val, iter_eq, h3]; rfl
-    by_cases h2 : a = l ∧ b < L
+    · simp only [h1, true_or, ite_true, val, h3]
+      exact congrArg (P a · Z) (it_eq l (fun w => A (E (P l (h w) Z))) t)
+    by_cases h2 : a = l ∧ b < h (M l)
     · have hd Y := index_cx (Y := Y) (hE Z) hNP (hM _)
       have key : ∀ t, iter ((fun x => A (E (P l x Z))) ∘ fun x => h (drop (M l) x)) t =
-          A (_root_.iter (fun x => E (P l (h x) Z)) t) := fun t => by
+          A (SideMushroom.iter (fun x => E (P l (h x) Z)) (E (P l (h Z) Z)) t) := fun t => by
         induction t with
         | Z => rfl
         | P _ _ t _ ih =>
-          have ⟨X, hX⟩ : ∃ X, _root_.iter (fun x => E (P l (h x) Z)) t = E (P l X Z) := by cases t <;> exact ⟨_, rfl⟩
-          simp only [iter, ih, _root_.iter, hX, Function.comp, (drop_cx (hA Z) (hd X).1 (hd X).2).2]
+          have ⟨X, hX⟩ : ∃ X, SideMushroom.iter (fun x => E (P l (h x) Z)) (E (P l (h Z) Z)) t = E (P l X Z) := by cases t <;> exact ⟨_, rfl⟩
+          simp only [iter, ih, SideMushroom.iter, hX, Function.comp, (drop_cx (hA Z) (hd X).1 (hd X).2).2]
       obtain ⟨rfl, h2⟩ := h2
       simp only [h2, h3, val, Nat.lt_irrefl, ite_false, ite_true, or_true, and_self]
       exact congrArg (P a · Z) (key t)
-    · simp only [h1, h2, or_self, ite_false]; exact ((map_eq a (P a · Z) (.Om l L h A E)).2 nofun t).symm
+    · simp only [h1, h2, or_self, ite_false]; exact ((map_eq a (P a · Z) (.Om l h A E)).2 nofun t).symm
 | P a b (P i x y), hN => by
   have ⟨h1, h2⟩ := df_eq hN.2.1
   have hg := T.good hN.2.1
@@ -468,23 +477,23 @@ theorem df_eq : ∀ {s : T}, _root_.isNF s → dom s = cof (df s) ∧ ∀ t, fun
 termination_by s => T.size s
 decreasing_by all_goals simp only [T.size] at *; omega
 
-theorem fund_eq {s : T} (h : _root_.isNF s) (t : T) : fund s t = _root_.fund s t := (df_eq h).2 t
+theorem fund_eq {s : T} (h : SideMushroom.isNF s) (t : T) : fund s t = SideMushroom.fund s t := (df_eq h).2 t
 
-theorem Dm_iff {s : T} (h : _root_.isNF s) (t : T) : Dm s t ↔ _root_.Dm s t := by
-  rw [Dm, _root_.Dm, (df_eq h).1]
+theorem Dm_iff {s : T} (h : SideMushroom.isNF s) (t : T) : Dm s t ↔ SideMushroom.Dm s t := by
+  rw [Dm, SideMushroom.Dm, (df_eq h).1]
   cases df s <;> first | exact .rfl | exact lt_iff
 
-theorem isOT_iff {s : T} : isOT s ↔ _root_.isOT s := by
+theorem isOT_iff {s : T} : isOT s ↔ SideMushroom.isOT s := by
   constructor <;> intro h <;> induction h with
   | base n => exact .base n
   | step s t _ ih => ?_
   · exact fund_eq ih.nf.1 t ▸ .step s t ih
-  · exact fund_eq (T.isOT.nf ‹_›).1 t ▸ .step s t ih
+  · exact fund_eq (SideMushroom.isOT.nf ‹_›).1 t ▸ .step s t ih
 
-theorem isSubT_iff {s t : T} : isSubT s t ↔ _root_.isSubT s t := by
+theorem isSubT_iff {s t : T} : isSubT s t ↔ SideMushroom.isSubT s t := by
   constructor <;> intro h <;> induction h <;> first | exact .refl _ | exact .arg ‹_› | exact .tail ‹_›
 
-theorem isSubOT_iff {s : T} : isSubOT s ↔ _root_.isSubOT s :=
+theorem isSubOT_iff {s : T} : isSubOT s ↔ SideMushroom.isSubOT s :=
   exists_congr fun _ => and_congr isOT_iff isSubT_iff
 
 /-- 元の定義での `fund_cofinal`。 -/
@@ -492,28 +501,28 @@ theorem fund_cofinal : ∀ s x : T, isOT s → isOT x → oLT.lt x s → ∃ t :
   intro s x hs hx h
   have hs := isOT_iff.1 hs
   simp only [Dm_iff hs.nf.1, le_iff, fund_eq hs.nf.1]
-  exact _root_.fund_cofinal s x hs (isOT_iff.1 hx) (lt_iff.1 h)
+  exact SideMushroom.fund_cofinal s x hs (isOT_iff.1 hx) (lt_iff.1 h)
 
 namespace SubOT
 
 /-- 元の定義での `SubOT.wellFounded`。 -/
 theorem wellFounded : WellFounded fun a b : SubOT => a < b :=
-  Subrelation.wf (r := InvImage (· < ·) fun a : SubOT => (⟨a.1, isSubOT_iff.1 a.2⟩ : _root_.SubOT))
-    (fun h => lt_iff.1 h) (InvImage.wf _ _root_.SubOT.wellFounded)
+  Subrelation.wf (r := InvImage (· < ·) fun a : SubOT => (⟨a.1, isSubOT_iff.1 a.2⟩ : SideMushroom.SubOT))
+    (fun h => lt_iff.1 h) (InvImage.wf _ SideMushroom.SubOT.wellFounded)
 
 /-- 元の定義での `SubOT.fundStep_wellFounded`。 -/
 theorem fundStep_wellFounded : WellFounded fundStep :=
   Subrelation.wf (fun {_ y} ⟨t, h, e⟩ =>
-      have hy := (_root_.isNF_iff_isSubOT _).2 (isSubOT_iff.1 y.2)
+      have hy := (SideMushroom.isNF_iff_isSubOT _).2 (isSubOT_iff.1 y.2)
       ⟨t, (Dm_iff hy t).1 h, e.trans (fund_eq hy t)⟩)
-    (InvImage.wf (fun a : SubOT => (⟨a.1, isSubOT_iff.1 a.2⟩ : _root_.SubOT)) _root_.SubOT.fundStep_wellFounded)
+    (InvImage.wf (fun a : SubOT => (⟨a.1, isSubOT_iff.1 a.2⟩ : SideMushroom.SubOT)) SideMushroom.SubOT.fundStep_wellFounded)
 
 end SubOT
 
 /-! ## 標準形 -/
 
 section
-variable {l m : Nat} {β S φ : T → Prop} {L X x y κ κ' u v w b : T} {C D : T → T}
+variable {l m : Nat} {β S φ : T → Prop} {L : (T → T) → Prop} {X x y κ κ' u v w b : T} {C D : T → T}
 
 theorem fst_le : fst x ≤ l ↔ x < M l := by
   cases x with
@@ -525,20 +534,23 @@ theorem Rch.cons {a : Nat} {z} (h : l ≤ a) : ∀ {κ}, (z = x ∨ z = y) → R
 | _, hz, .arg h1 h2 => .arg (cons h hz h1) h2
 | _, hz, .tail h1 h2 => .tail (cons h hz h1) h2
 
-theorem Rch_iff : Rch l x κ ↔ ∃ C, Fw l Z C x κ := by
+theorem Rch_iff : Rch l x κ ↔ ∃ C, Fw l Tt C x κ := by
   constructor
   · intro h
     induction h with
     | refl => exact ⟨_, .nil⟩
-    | arg _ h ih => exact ih.elim fun C hC => ⟨_, hC.join .refl (.c1 h (fun _ => Z_le _) .nil)⟩
-    | tail _ h ih => exact ih.elim fun C hC => ⟨_, hC.join .refl (.c2 h .nil)⟩
+    | arg _ h ih => exact ih.elim fun C hC => ⟨_, hC.join (fun _ _ => trivial) (.c1 h (fun _ => trivial) .nil)⟩
+    | tail _ h ih => exact ih.elim fun C hC => ⟨_, hC.join (fun _ _ => trivial) (.c2 h .nil)⟩
   · intro ⟨C, h⟩
     induction h with
     | nil => exact .refl _
     | c1 h _ _ ih => exact .cons h (.inl rfl) ih
     | c2 h _ ih => exact .cons h (.inr rfl) ih
 
-theorem Fol_fw : ∀ {E x}, Fol E x κ → (∀ s ∈ E, l ≤ s.hd) → CondU l L E → Fw l L (plug E) x κ
+/-- `CondU` に対応する、文脈の条件。 -/
+abbrev Lu (l : Nat) (u : T) : (T → T) → Prop := fun C => u ≤ C (P l u Z)
+
+theorem Fol_fw : ∀ {E x}, Fol E x κ → (∀ s ∈ E, l ≤ s.hd) → CondU l u E → Fw l (Lu l u) (plug E) x κ
 | [], _, .nil _, _, _ => .nil
 | .ar _ :: _, _, .ar h, h1, h2 => .c1 (h1 _ (.head _)) (fun e => le_iff.1 (h2.1 e)) (Fol_fw h (fun s hs =>
     h1 s (.tail _ hs)) h2.2)
@@ -549,7 +561,9 @@ theorem CondU_Z : ∀ {E}, CondU l Z E
 | .ar _ :: _ => ⟨fun _ => le_iff.2 (Z_le _), CondU_Z⟩
 | .tl _ _ :: E => CondU_Z (E := E)
 
-theorem Fw_fol (h : Fw l L C x κ) : ∃ E, C = plug E ∧ Fol E x κ ∧ (∀ s ∈ E, l ≤ s.hd) ∧ CondU l L E := by
+theorem wk {L'} (hL : ∀ C, L C → L' C) (h : Fw l L C x κ) : Fw l L' C x κ := h.join (E := id) hL .nil
+
+theorem Fw_fol (h : Fw l (Lu l u) C x κ) : ∃ E, C = plug E ∧ Fol E x κ ∧ (∀ s ∈ E, l ≤ s.hd) ∧ CondU l u E := by
   induction h with
   | nil => exact ⟨[], rfl, .nil _, nofun, trivial⟩
   | @c1 a _ _ _ _ h h' _ ih =>
@@ -560,18 +574,20 @@ theorem Fw_fol (h : Fw l L C x κ) : ∃ E, C = plug E ∧ Fol E x κ ∧ (∀ s
     exact ⟨.tl a b :: E, rfl, .tl h1, List.forall_mem_cons.2 ⟨h, h2⟩, h3⟩
 
 /-- `JU` の条件のうち、`κ` から先の道についての部分。 -/
-def Car (l : Nat) (B w κ : T) : Prop := ∀ {u v C D κ'}, Fw l u C κ (P l u v) → Fw (l + 1) Z D u κ' → κ' < M l →
-  B < D (M l) → κ' ≤ w
+def Car (l : Nat) (B w κ : T) : Prop := ∀ {u v C D κ'}, Fw l (Lu l u) C κ (P l u v) → Fw (l + 1) Tt D u κ' →
+  κ' < M l → B < D (M l) → κ' ≤ w
 
-theorem JU_iff {B : T} : JU l B ↔ ∀ {C w}, Fw (l + 1) Z C B w → w < M l → Car l B w w := by
+theorem JU_iff {B : T} : JU l B ↔ ∀ {C w}, Fw (l + 1) Tt C B w → w < M l → Car l B w w := by
   constructor
   · intro h C w hC hw u v C D κ h1 h2 h3 h4
     obtain ⟨E, rfl, h5, h6, h7⟩ := Fw_fol h1
-    obtain ⟨F, rfl, h8, h9, _⟩ := Fw_fol h2
+    obtain ⟨F, rfl, h8, h9, _⟩ := Fw_fol (u := Z) (wk (fun _ _ => Z_le _) h2)
     exact le_iff.1 (h w E F u v κ (Rch_iff.2 ⟨_, hC⟩) (fst_le.2 hw) h6 h5 h9 h8 (fst_le.2 h3) h7 (lt_iff.2 h4))
   · intro h w E D u v κ h1 h2 h3 h4 h5 h6 h7 h8 h9
     have ⟨C, hC⟩ := Rch_iff.1 h1
-    exact le_iff.2 (h hC (fst_le.1 h2) (Fol_fw h4 h3 h8) (Fol_fw h6 h5 CondU_Z) (fst_le.1 h7) (lt_iff.1 h9))
+    exact le_iff.2 (h hC (fst_le.1 h2) (Fol_fw h4 h3 h8) (wk (fun _ _ => trivial) (Fol_fw h6 h5 CondU_Z)) (fst_le.1 h7)
+      (lt_iff.1 h9))
+
 
 theorem Fw_le (h : Fw l L C x κ) (hX : X ≤ κ) : C X ≤ x := by
   induction h with
@@ -585,9 +601,9 @@ theorem leaf_H (hκ : κ < M l) (h : H l β S Tt κ) : S κ ∨ κ < P l Z Z := 
   | P i x y =>
     obtain h1 | rfl := Nat.lt_or_eq_of_le (P_M.1 hκ)
     · exact .inr (.inl h1)
-    · exact .inl ((h.2 .refl trivial).2 rfl).1
+    · exact .inl (h.2 rfl trivial).1
 
-theorem Car_H {B : T} (hC : Fw l u C x (P l u v)) (hD : Fw (l + 1) Z D u κ) (hκ : κ < M l) (hB : B < D (M l))
+theorem Car_H {B : T} (hC : Fw l (Lu l u) C x (P l u v)) (hD : Fw (l + 1) Tt D u κ) (hκ : κ < M l) (hB : B < D (M l))
     (hS : Dn S) :
     ∀ {φ}, Up φ → φ (C (M l)) → H l (B < ·) S φ x → S κ ∨ κ < P l Z Z := by
   have h1 {b c φ} (hφ : Up φ) (h : φ (P l b c)) : φ (M l) := hφ (P l b c) _ (.inl (.inl .refl)) h
@@ -596,13 +612,13 @@ theorem Car_H {B : T} (hC : Fw l u C x (P l u v)) (hD : Fw (l + 1) Z D u κ) (h�
   | nil =>
     intro φ _ hM g
     subst hz
-    exact leaf_H hκ (G_iff.1 ((g.2 .refl hM).2 rfl).2 _ _ hD hκ hB)
+    exact leaf_H hκ (G_iff.1 (g.2 rfl hM).2.1 _ _ hD hκ hB)
   | @c1 a C x _ _ ha hu hC ih =>
     subst hz
     intro φ hφ hM g
     obtain h | rfl := Nat.lt_or_eq_of_le ha
     · exact ih rfl hφ.P1 hM (g.1 h).1
-    have g := ((g.2 .refl (h1 hφ hM)).2 rfl).2
+    have g := (g.2 rfl (h1 hφ hM)).2.1
     obtain h | h := total B (C (M l))
     · exact ih rfl (fun _ _ h h' => lt_le h' h) h g
     · have h2 := T.trans (hC.lt (X := M l) (.inl .refl)) (le_lt h hB)
@@ -613,71 +629,58 @@ theorem Car_H {B : T} (hC : Fw l u C x (P l u v)) (hD : Fw (l + 1) Z D u κ) (h�
     intro φ hφ hM g
     obtain h | rfl := Nat.lt_or_eq_of_le ha
     · exact ih rfl hφ.P2 hM (g.1 h).2
-    · exact ih rfl Up.top trivial (g.2 .refl (h1 hφ hM)).1
+    · exact ih rfl Up.top trivial (g.2 rfl (h1 hφ hM)).2.2
 
-theorem Car_J {B : T} (hJ : J l (B < ·) B) (hC : Fw (l + 1) Z C B w) (hw : w < M l) : Car l B w w :=
+theorem Car_J {B : T} (hJ : J l (B < ·) B) (hC : Fw (l + 1) Tt C B w) (hw : w < M l) : Car l B w w :=
     fun h1 h2 h3 h4 =>
   (Car_H h1 h2 h3 h4 (fun _ _ => le_le) .top trivial (J_leaf hJ hC hw)).elim id fun h =>
     .inl (lt_le h (h1.ge (ge_P .refl)))
 
-theorem join' (h : Fw (l + 1) Z D x κ) (hC : Fw l u C κ κ') : Fw l u (fun t => D (C t)) x κ' := by
-  induction h with
-  | nil => exact hC
-  | c1 h _ _ ih => exact .c1 (Nat.le_of_succ_le h) (fun e => nn h (Nat.le_of_eq e)) (ih hC)
-  | c2 h _ ih => exact .c2 (Nat.le_of_succ_le h) (ih hC)
-
-theorem J_Car {B : T} : ∀ n {κ k}, T.size κ ≤ n → n ≤ T.size w → _root_.isNF κ → κ < M l → k κ → κ ≤ w → Car l B w κ →
+theorem J_Car {B : T} : ∀ n {κ k}, T.size κ ≤ n → n ≤ T.size w → SideMushroom.isNF κ → κ < M l → k κ → κ ≤ w → Car l B w κ →
     G l (B < ·) k (fun _ => (· < w)) Tt κ
 | _, Z, _, _, _, _, _, _, _, _ => trivial
 | n + 1, P i x y, k, hs, hn, hN, hκ, hk, hw, hc => by
-  have hi := P_M.1 hκ
   have hy := lt_le hN.2.2.1 hw
   simp only [T.size] at hs
-  refine ⟨(nn · hi), fun _ _ =>
-    ⟨J_Car n (by omega) (by omega) hN.2.1 (T.trans hN.2.2.1 hκ) hy (.inl hy) fun h1 h2 h3 h4 => ?_,
-    fun e => ⟨hk, G_iff.2 fun D κ1 hD hκ1 hB => ?_⟩⟩⟩
-  · obtain h | rfl := Nat.lt_or_eq_of_le hi
-    · exact absurd_le (T.trans hN.2.2.1 (show P i x y < P l Z Z from .inl h)) (h1.ge (ge_P .refl))
-    · exact hc (.c2 .refl h1) h2 h3 h4
-  subst i
-  have h1 := hc .nil hD hκ1 hB
-  have hs1 := hD.size_le
-  have h1 : κ1 < w := h1.resolve_right fun e => by subst e; omega
-  refine J_Car n (by omega) (by omega) (hD.nf hN.1) hκ1 h1 (.inl h1) fun {u v C D' κ'} hC hD' hκ' hB' => ?_
-  obtain h2 | h2 := (total (D (C (P l u Z))) u).symm
-  · exact hc (.c1 .refl (fun _ => h2) (C := fun t => D (C t)) (join' hD hC)) hD' hκ' hB'
-  obtain h3 | h3 := total x u
-  · exact le_le (Car_J hN.2.2.2.2 hD hκ1 hC hD' hκ' (T.trans h3 (hD'.lt hκ'))) (.inl h1)
-  have ⟨e, h4, h5, _⟩ := (hD.at (C (P l u Z))).btw (.inl h2) (.inl (le_lt h3 (hD.lt hκ1)))
-  have h6 : e ≤ κ1 := (total κ1 e).resolve_left fun h => absurd_le (hD.lt h) (le_le (Fw_le h4 (.inr rfl)) h3)
-  have ⟨e', h7, h8, h9, _⟩ :=
-    (hC.at (P l u Z)).btw h5 (.inl (le_lt h6 (hC.lt (lt_P2 (top_lt .refl : v < P (top v) Z Z)))))
-  obtain ⟨e2, rfl, _⟩ := btw2 h8 h9
-  have := h4.size_le; have := h7.size_le
-  simp only [T.size] at this
-  exact (by omega : False).elim
+  refine ⟨(nn · (P_M.1 hκ)), fun e _ => ⟨hk, G_iff.2 fun D κ1 hD hκ1 hB => ?_, ?_⟩⟩ <;> subst i
+  · have h1 := hc .nil hD hκ1 hB
+    have hs1 := hD.size_le
+    have h1 : κ1 < w := h1.resolve_right fun e => by subst e; omega
+    refine J_Car n (by omega) (by omega) (hD.nf hN.1) hκ1 h1 (.inl h1) fun {u v C D' κ'} hC hD' hκ' hB' => ?_
+    obtain h2 | h2 := (total (D (C (P l u Z))) u).symm
+    · exact hc (.c1 .refl (fun _ => h2) (C := fun t => D (C t)) (hD.low.join (L := fun _ => False) (fun _ => False.elim) hC))
+        hD' hκ' hB'
+    obtain h3 | h3 := total x u
+    · exact le_le (Car_J hN.2.2.2.2 hD hκ1 hC hD' hκ' (T.trans h3 (hD'.lt hκ'))) (.inl h1)
+    have ⟨e, h4, h5, _⟩ := (hD.at (C (P l u Z))).btw (.inl h2) (.inl (le_lt h3 (hD.lt hκ1)))
+    have h6 : e ≤ κ1 := (total κ1 e).resolve_left fun h => absurd_le (hD.lt h) (le_le (Fw_le h4 (.inr rfl)) h3)
+    have ⟨e', h7, h8, h9, _⟩ :=
+      (hC.at (P l u Z)).btw h5 (.inl (le_lt h6 (hC.lt (lt_P2 (top_lt .refl : v < P (top v) Z Z)))))
+    obtain ⟨e2, rfl, _⟩ := btw2 h8 h9
+    have := h4.size_le; have := h7.size_le
+    simp only [T.size] at this
+    exact (by omega : False).elim
+  · exact J_Car n (by omega) (by omega) hN.2.1 (T.trans hN.2.2.1 hκ) hy (.inl hy) fun h1 h2 h3 h4 =>
+      hc (.c2 .refl h1) h2 h3 h4
 
-theorem JU_iff_J {B : T} (hN : _root_.isNF B) : JU l B ↔ J l (B < ·) B :=
+theorem JU_iff_J {B : T} (hN : SideMushroom.isNF B) : JU l B ↔ J l (B < ·) B :=
   JU_iff.trans ⟨fun h => G_iff.2 fun _ _ hC hw _ =>
-    (J_M hw).2 (J_Car _ .refl .refl (hC.nf hN) hw trivial (.inr rfl) (h hC hw)),
+    (G_at hw).2 fun _ => ⟨fun _ => trivial, J_Car _ .refl .refl (hC.nf hN) hw trivial (.inr rfl) (h hC hw)⟩,
     fun h _ _ => Car_J h⟩
 
-theorem Good_iff {R : T} : ∀ {x φ}, _root_.isNF x → Good l R x → H l Tt (· < P l R Z) φ x
+theorem Good_iff {R : T} : ∀ {x φ}, SideMushroom.isNF x → Good l R x → H l Tt (· < P l R Z) φ x
 | Z, _, _, _ => trivial
 | P i x y, _, hN, h => by
   have hx (hi : l ≤ i) : Good l R x := fun u v h' => h u v (.cons hi (.inl rfl) h')
   have hy (hi : l ≤ i) : Good l R y := fun u v h' => h u v (.cons hi (.inr rfl) h')
-  refine ⟨fun hi => ⟨Good_iff hN.1 (hx (Nat.le_of_lt hi)), Good_iff hN.2.1 (hy (Nat.le_of_lt hi))⟩, fun hi _ => ?_⟩
-  obtain hi | e := Nat.lt_or_eq_of_le hi
-  · exact ⟨triv hN.2.1 (T.trans hN.2.2.1 (show P i x y < P l Z Z from .inl hi)), fun e => nn hi (Nat.le_of_eq e.symm)⟩
-  · subst i
-    exact ⟨Good_iff hN.2.1 (hy .refl), fun _ => ⟨lt_P1 (lt_iff.1 (h x y (.refl _))), Good_iff hN.1 (hx .refl)⟩⟩
+  exact ⟨fun hi => ⟨Good_iff hN.1 (hx (Nat.le_of_lt hi)), Good_iff hN.2.1 (hy (Nat.le_of_lt hi))⟩, fun e _ => by
+    subst i; exact ⟨lt_P1 (lt_iff.1 (h x y (.refl _))), Good_iff hN.1 (hx .refl), Good_iff hN.2.1 (hy .refl)⟩⟩
 
 theorem Good_of {R : T} (h : H l Tt (· < P l R Z) Tt x) : Good l R x := fun _ _ h' =>
   have ⟨_, hF⟩ := Rch_iff.1 h'
-  lt_iff.2 (lt_P1' (((hF.path .refl .top (fun _ => trivial) (.inl .refl) .top trivial h).2 .refl trivial).2 rfl).1)
+  lt_iff.2 (lt_P1' ((hF.path .top (fun _ _ => trivial) (.inl .refl) .top trivial h).2 rfl trivial).1)
 
-theorem head_iff {a : Nat} {b c : T} (h : _root_.isNF c) : oLE.le (head c) (P a b Z) ↔ c < P a b c := by
+theorem head_iff {a : Nat} {b c : T} (h : SideMushroom.isNF c) : oLE.le (head c) (P a b Z) ↔ c < P a b c := by
   rw [le_iff]
   cases c with
   | Z => exact ⟨fun _ => trivial, fun _ => Z_le _⟩
@@ -685,7 +688,7 @@ theorem head_iff {a : Nat} {b c : T} (h : _root_.isNF c) : oLE.le (head c) (P a 
     rw [head, le_P, lt_P]
     exact ⟨.imp id (.imp id (.imp id fun e => ⟨e.1, h.2.2.1⟩)), .imp id (.imp id (.imp id fun e => ⟨e.1, .inr rfl⟩))⟩
 
-theorem isNF_iff : ∀ {x : T}, isNF x ↔ _root_.isNF x
+theorem isNF_iff : ∀ {x : T}, isNF x ↔ SideMushroom.isNF x
 | Z => ⟨fun _ => trivial, fun _ => ⟨.z, trivial, trivial⟩⟩
 | P a b c => by
   constructor
@@ -705,7 +708,7 @@ end
 
 /-- 元の定義での `isNF_iff_isSubOT`。 -/
 theorem isNF_iff_isSubOT (x : T) : isNF x ↔ isSubOT x :=
-  isNF_iff.trans ((_root_.isNF_iff_isSubOT x).trans isSubOT_iff.symm)
+  isNF_iff.trans ((SideMushroom.isNF_iff_isSubOT x).trans isSubOT_iff.symm)
 
 /-! ## 有限の判定 -/
 
@@ -721,11 +724,11 @@ theorem guard_iff (p : Prop) [Decidable p] (b : Bool) :
 
 theorem Rch_Fol {l : Nat} {r e : T} (h : Rch l r e) : ∃ E : List Step, (∀ s ∈ E, l ≤ s.hd) ∧ Fol E r e :=
   have ⟨_, h⟩ := Rch_iff.1 h
-  have ⟨E, _, f, he, _⟩ := Fw_fol h
+  have ⟨E, _, f, he, _⟩ := Fw_fol (wk (fun _ _ => Z_le _) h)
   ⟨E, he, f⟩
 
 theorem Fol_Rch {l : Nat} {E : List Step} {w e : T} (f : Fol E w e) (h : ∀ s ∈ E, l ≤ s.hd) : Rch l w e :=
-  Rch_iff.2 ⟨_, Fol_fw f h CondU_Z⟩
+  Rch_iff.2 ⟨_, wk (fun _ _ => trivial) (Fol_fw f h CondU_Z)⟩
 
 theorem fol_low {l : Nat} {X u v : T} {E : List Step} (h : Fol E X (P l u v)) (h' : ∀ s ∈ E,
     l ≤ s.hd) (lt : fst X < l) :
@@ -832,7 +835,7 @@ theorem isNF.check_iff_isSubOT (x : T) : isNF.check x = true ↔ isSubOT x :=
   (isNF.check_eq_true x).trans (isNF_iff_isSubOT x)
 
 /-- 元の判定と新しい判定は同じ値を返す。 -/
-theorem isNF.check_eq : isNF.check = _root_.isNF.check :=
+theorem isNF.check_eq : isNF.check = SideMushroom.isNF.check :=
   funext fun x => Bool.eq_iff_iff.2 ((check_eq_true x).trans (isNF_iff.trans decide_eq_true_iff.symm))
 
 end
@@ -846,3 +849,5 @@ end Orig
 #print axioms Orig.isNF_iff_isSubOT
 #print axioms Orig.isNF.check_iff_isSubOT
 #print axioms Orig.isNF.check_eq
+
+end SideMushroom
