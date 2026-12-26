@@ -1,7 +1,8 @@
 import BuchholzsPsi.SideMushroom.WellFounded
 
-/-! 標準形の上での `fund` の性質: 項がもとの項より小さいこと、可算な標準形では項が標準形になり、
-もとの項に追いつくこと（`fund_spec`）。標準形の有限の判定 `isNF.check`。 -/
+/-! 標準形の上での `fund` の性質: 標準形の項だけを通ってもとの項に追いつくこと（`exists_fundStep`）、
+バッハマン性（`bachmann`）、項がもとの項より小さく、可算な標準形では項がすべて標準形になること（`fund_spec`）。
+標準形の有限の判定 `isNF.check`。 -/
 
 namespace SideMushroom
 
@@ -282,45 +283,94 @@ theorem S2 (hN : isNF (P a b Z)) (h : R b0 b) : ∀ t, R (iter (P a b0) (P a b0 
     exact ⟨(nn · .refl), fun _ _ => ⟨trivial, hb, h4 (lt_le h2 hs) hb⟩⟩
   · exact .triv (.inl hm)
 
-/-- `F` の反復は `F (M l)` 未満の `k` に追いつく。 -/
-theorem cof3 {F s k} (hF : Cx l L F) (hL : ∀ C, L C → β (C (M l))) (hβ : Up β) (hM : F (M l) < M l)
-    (hs : P l Z Z ≤ s) (hk : k < F (M l)) (hG : H l β (· ≤ k) Tt k) : ∃ t, k < iter F s t :=
-  go _ .refl (.inr rfl) hG
-where
-  go : ∀ n {x}, size x < n → x ≤ k → H l β (· ≤ k) Tt x → ∃ t, x < iter F s t
-  | 0, _, h, _, _ => nomatch h
-  | n + 1, x, hn, hx, hG => by
-    have hk := le_lt hx hk
-    obtain h1 | h1 := total x (F Z)
-    · exact ⟨P 0 Z Z, trans h1 (hF.mono (Z_lt hs))⟩
-    have ⟨κ, h2, _, _, h3⟩ := (hF _).btw h1 (.inl hk)
-    have h4 := h2.path hβ hL (h3 hk) .top trivial hG
-    have h5 : size κ < size x := by
-      cases h2 with
-      | nil => exact (irrefl _ hM).elim
-      | c1 _ _ h | c2 _ h => have := h.size_le; simp only [size]; omega
-    suffices ∃ t, κ < iter F s t from this.elim fun t ht => ⟨P 0 Z t, h2.lt ht⟩
-    exact (total κ (P l Z Z)).elim (⟨Z, lt_le · hs⟩) fun h => go n (by omega) (((G_at (h3 hk)).1 h4 trivial).1 h) h4
+/-- 基本列の項がどれも `x` 以上であること。`Om` では `P l (h w) Z` の形の番号だけを見る。 -/
+def Ge (x : T) : D → Prop
+| .zero => False
+| .one y => x ≤ y
+| .om f | .Mah _ f => ∀ t, x ≤ f t
+| .Om l h A E => ∀ w, x ≤ A (E (P l (h w) Z))
 
-theorem cof1 (h : ∀ y1 y2, isNF (P a y1 y2) → y1 < b → ∃ t, y1 < f t) : ∀ y, isNF y → y < P a b Z → ∃ t,
-    y < P a (f t) Z
-| Z, _, _ => ⟨Z, trivial⟩
+theorem Ge.map {g} (hg : ∀ {z}, x ≤ z → y ≤ g z) : ∀ {d : D}, Ge x d → Ge y (d.map a g)
+| .one _, h => hg h
+| .om _, h | .Mah .., h => fun t => hg (h t)
+| .Om .., h => by dsimp only [D.map]; split <;> exact fun t => hg (h t)
+
+/-- `x < b` なら、`b` の基本列の項は `x` 以上。 -/
+def LB (x b : T) : Prop := x < b → Ge x (df b)
+
+theorem LB.z : ∀ {b}, LB Z b
+| Z => nofun
+| P _ b Z => fun _ => by
+  unfold df
+  cases df b <;> dsimp only [D.map] <;> (repeat' split) <;> simp [Ge, Z_le]
+| P _ _ (P ..) => fun _ => .map (fun _ => Z_le _) (LB.z trivial)
+
+theorem LB.c2 {c} (h : LB x c) : LB (P a b x) (P a b c) := fun k =>
+  match c, h (by simpa [lt_P, irrefl] using k) with
+  | P .., h => .map le_P2 h
+
+theorem LB.c1 (h : LB x b) : ∀ {c}, LB (P a x Z) (P a b c)
+| P .., k => .map (le_le (le_P1 ((k.resolve_left (Nat.lt_irrefl _)).2.imp id And.left)) <| le_P2 ·) (LB.z trivial)
+| Z, k => by
+  have h := h (lt_P1' k)
+  unfold df
+  revert h
+  cases df b <;> dsimp only <;> (repeat' split) <;> intro h <;> first
+    | exact .map le_P1 h
+    | exact h.elim
+    | exact fun _ => le_P1 (h _)
+    | subst a; exact fun _ => le_P1 (h _)
+    | intro t; cases t <;> first | exact le_P1 (h _) | exact le_le (le_P1 h) (le_P2 (Z_le _))
+
+theorem Fw.lb (h : Fw l L C x κ) (k : LB w κ) : LB (C w) x := by
+  induction h with
+  | nil => exact k
+  | c1 _ _ _ ih => exact .c1 (ih k)
+  | c2 _ _ ih => exact .c2 (ih k)
+
+theorem Cx.le (h : Cx l L C) (hx : x ≤ y) : C x ≤ C y := hx.imp h.mono (congrArg C)
+
+theorem Cx.split (hC : Cx l L C) (h : y < C X) : y < C Z ∨ ∃ κ, Fw l L C y κ ∧ κ < X :=
+  (total y (C Z)).imp id fun h1 => have ⟨κ, h2, _, _, h3⟩ := (hC _).btw h1 (.inl h); ⟨κ, h2, h3 h⟩
+
+theorem Cx.lb (hC : Cx l L C) (h : y < C X) : LB (C Z) y :=
+  (hC.split h).elim (fun h h' => absurd_le h' (.inl h)) fun ⟨_, h, _⟩ => h.lb .z
+
+/-- 列 `f` が `y` に追いつくことと、`y` でのバッハマン性。 -/
+def B (f : T → T) (y : T) : Prop := (∃ t, y < f t) ∧ ∀ t, LB (f t) y
+
+theorem B.of_lt {f} (h : ∀ t, y < f t) : B f y := ⟨⟨Z, h Z⟩, fun t h' => absurd_le h' (.inl (h t))⟩
+
+theorem Fw.B {f} (h : Fw l L C x κ) (k : B f κ) : B (fun t => C (f t)) x :=
+  ⟨k.1.imp fun _ => h.lt, fun t => h.lb (k.2 t)⟩
+
+theorem B.cx {f} (hC : Cx l L C) (h : y < C X) (H : ∀ κ, Fw l L C y κ → κ < X → B f κ) : B (fun t => C (f t)) y :=
+  (hC.split h).elim (fun h => .of_lt fun _ => lt_le h (hC.le (Z_le _))) fun ⟨κ, h1, h2⟩ => h1.B (H κ h1 h2)
+
+theorem B.iter {F s} (h : B (fun t => F (iter F s t)) y) (hs : LB s y) : B (iter F s) y :=
+  ⟨h.1.elim fun t ht => ⟨P 0 Z t, ht⟩, fun | Z => hs | P _ _ t => h.2 t⟩
+
+/-- 成分がどれも `F (M l)` 未満の `x` に対する、`F` の反復の列。 -/
+theorem cof3 {F s} (hF : Cx l L F) (hL : ∀ C, L C → β (C (M l))) (hβ : Up β) (hM : F (M l) < M l)
+    (hs : ∀ x, x < F (M l) → LB s x) (hS : ∀ x, S x → x < F (M l)) {x} (hx : x < M l) (h : H l β S Tt x) :
+    B (iter F s) x := by
+  have hx := (total x (P l Z Z)).elim (lt_le · ((hF _).ge (ge_P l.le_succ))) fun h1 =>
+    hS x (((G_at hx).1 h trivial).1 h1)
+  refine .iter (.cx hF hx fun κ h2 h3 => ?_) (hs x hx)
+  have : size κ < size x := by
+    cases h2 with
+    | nil => exact (irrefl _ hM).elim
+    | c1 _ _ h | c2 _ h => have := h.size_le; simp only [size]; omega
+  exact cof3 hF hL hβ hM hs hS h3 (h2.path hβ hL h3 .top trivial h)
+termination_by size x
+
+theorem cof1 {f} (h : ∀ y1 y2, isNF (P a y1 y2) → y1 < b → B f y1) : ∀ y, isNF y → y < P a b Z →
+    B (fun t => P a (f t) Z) y
+| Z, _, _ => .of_lt fun _ => trivial
 | P i y1 y2, hy, hl => by
   obtain h1 | ⟨rfl, h1⟩ := lt_P.1 hl
-  · exact ⟨Z, .inl h1⟩
-  · exact (h y1 y2 hy (lt_P1' hl)).imp fun _ => lt_P1
-
-theorem cof2 (h : ∀ y, isNF y → y < b → y ≤ b0) : ∀ y, isNF y → y < P a b Z → ∃ t, y < iter (P a b0) (P a b0 Z) t
-| Z, _, _ => ⟨Z, trivial⟩
-| P i y1 y2, hy, hl => by
-  obtain h1 | ⟨h0, -⟩ := lt_P.1 hl
-  · exact ⟨Z, .inl h1⟩
-  subst i
-  obtain h1 | h1 := h _ hy.1 (lt_P1' hl)
-  · exact ⟨Z, lt_P1 h1⟩
-  · subst y1
-    have ⟨t, ht⟩ := cof2 h _ hy.2.1 (trans hy.2.2.1 hl)
-    exact ⟨P 0 Z t, lt_P2 ht⟩
+  · exact .of_lt fun _ => .inl h1
+  · exact Fw.B (L := Tt) (.c1 .refl (fun _ => trivial) .nil) (h y1 y2 hy (lt_P1' hl))
 
 theorem lt_c2 {c : T} : ∀ {y}, y < P a b c → (∀ c', y < P a b c') ∨ ∃ y2, y = P a b y2 ∧ y2 < c
 | Z, _ => .inl fun _ => trivial
@@ -330,11 +380,16 @@ theorem lt_c2 {c : T} : ∀ {y}, y < P a b c → (∀ c', y < P a b c') ∨ ∃ 
   · exact .inl fun _ => lt_P1 h
   · exact .inr ⟨_, rfl, h⟩
 
+theorem cof2 : ∀ {y}, y < P a b y → B (iter (P a b) (P a b Z)) y
+| Z, _ => .of_lt fun t => by cases t <;> trivial
+| P .., h => (lt_c2 h).elim (fun h => .of_lt fun t => by cases t <;> exact h _) fun ⟨_, e, h⟩ => by
+  cases e; exact .iter (Fw.B (L := Tt) (.c2 .refl .nil) (cof2 h)) (.c2 .z)
+
 /-- `df x` の意味。`one`・`om` では、項が標準形で `x` に追いつく。`Mah`・`Om` では、関数が文脈になる。 -/
 def Good (x : T) : D → Prop
 | .zero => x = Z
 | .one x0 => R x0 x ∧ ∀ y, isNF y → y < x → y ≤ x0
-| .om f => (∀ t, R (f t) x) ∧ ∀ y, isNF y → y < x → ∃ t, y < f t
+| .om f => (∀ t, R (f t) x) ∧ ∀ y, isNF y → y < x → B f y
 | .Mah l f => Cx (l + 1) Tt f ∧ x = f (M l)
 | .Om l h A E => Omc l h A E ∧ x = A (E (P l (h (M l)) Z))
 
@@ -368,12 +423,11 @@ theorem S3 (hN : isNF (P a (K (M l)) Z)) (ha : a < l) (hK : Cx l L K)
       exact ⟨⟨h1.1, trivial, trivial, fun m hm => h1.2.2.2.1 m (Nat.lt_trans ha hm), J_good h1.1 (h1.2.2.2.1 l ha)⟩,
         .inl .refl, J_P.2 (h1.2.2.2.1 l ha), lt_P1 (hK.mono h4), fun m hm _ _ _ _ _ _ _ _ hm' hF hφ g =>
           ⟨fun _ => ⟨(h5 m hm).next _ hm' hF hφ g, trivial⟩, (nq hm ·)⟩⟩
-  · have ⟨t, ht⟩ := cof3 (F := fun w => P l (K w) Z) (L := Tt) (β := Tt)
-      (fun X => .c1 .refl (fun _ => trivial) ((hK X).join (E := id) (fun _ _ => trivial) .nil)) (fun _ => id) .top
-      (.inl .refl) (.inr rfl) (lt_P1 h) (J_leaf (J_P.2 (hy.2.2.2.1 l ha)) .nil (.inl .refl))
-    exact match t, ht with
-    | Z, h => (not_lt_Z _ (lt_P1' h)).elim
-    | P _ _ t, h => ⟨t, lt_P1' h⟩
+  · have hP {L K} (hK : Cx l L K) : Cx l Tt fun w => P l (K w) Z := fun X =>
+      .c1 .refl (fun _ => trivial) ((hK X).join (E := id) (fun _ _ => trivial) .nil)
+    exact .cx hK h fun κ h1 h2 => cof3 (S := (· < P l y1 Z)) (β := Tt) (hP hK) (fun _ => id) .top (.inl .refl)
+      (fun _ => (hP (L := Tt) (K := id) fun _ => .nil).lb) (fun _ => (trans · (lt_P1 h))) h2
+      (h1.path .top (fun _ _ => trivial) h2 .top trivial (hy.2.2.2.1 l ha))
 
 theorem good : ∀ {x}, isNF x → Good x (df x)
 | Z, _ => rfl
@@ -390,7 +444,10 @@ theorem good : ∀ {x}, isNF x → Good x (df x)
         | Z, _, _ => .inr rfl
         | P _ _ _, _, h => nomatch idx_lt h⟩
     | succ l => exact ⟨fun _ => .nil, rfl⟩
-  | one x0 => exact fun ih => ⟨S2 hN ih.1, cof2 ih.2⟩
+  | one x0 => exact fun ih => ⟨S2 hN ih.1, fun
+    | Z, _, _ => cof2 trivial
+    | P .., hy, h => cof2 (h.imp id fun ⟨e, h⟩ =>
+      ⟨e, (ih.2 _ hy.1 (h.resolve_right (not_lt_Z _ ·.2))).imp id (⟨·, hy.2.2.1⟩)⟩)⟩
   | om f => exact fun ih => ⟨fun t => .c0 hN (ih.1 t), cof1 fun _ _ hy => ih.2 _ hy.1⟩
   | Mah l f =>
     rintro ⟨hf, rfl⟩
@@ -410,13 +467,10 @@ theorem good : ∀ {x}, isNF x → Good x (df x)
         (mono_β (fun _ _ => trivial) hJ))
     split
     · obtain ⟨rfl, hlt⟩ := ‹_›
-      refine ⟨S4 hx.1 hN hlt, cof1 fun y1 y2 hy h2 => ?_⟩
-      obtain h3 | h3 := total y1 (A Z)
-      · exact ⟨Z, trans h3 (hA.mono (Z_lt ((hE _).ge (ge_P .refl))))⟩
-      have ⟨κ, h4, _, _, h6⟩ := (hA _).btw h3 (.inl h2)
-      have h6 := h6 h2
-      exact (cof3 (hE.in hh) (fun _ => lt_le (trans h2 hlt)) (.gt _) (hM _) ((hE _).ge (ge_P .refl)) h6
-        (J_leaf hy.2.2.2.2 h4 (trans h6 (hM _)))).imp fun _ => h4.lt
+      exact ⟨S4 hx.1 hN hlt, cof1 fun y1 y2 hy h2 => .cx hA h2 fun κ h3 h4 =>
+        have hF := hE.in hh
+        cof3 hF (fun _ => lt_le (trans h2 hlt)) (.gt _) (hM _) (fun _ => hF.lb) (fun _ => (le_lt · h4))
+          (trans h4 (hM _)) (J_leaf hy.2.2.2.2 h3 (trans h4 (hM _)))⟩
     · have h0 : l ≤ a := Nat.le_of_not_lt ‹_›
       have hL e := (total _ _).resolve_left (‹¬ (_ ∧ _)› ⟨e, ·⟩)
       exact hx.map (g := (P a · Z)) (fun _ => .inl .refl) (fun X => .c1 h0 hL (hg X))
@@ -431,8 +485,9 @@ theorem good : ∀ {x}, isNF x → Good x (df x)
   | zero => exact nofun
   | one f => exact fun ih => ⟨.c2 hN ih.1, fun y hy h => (lt_c2 h).elim (.inl <| · _) fun ⟨_, e, h'⟩ => by
       subst e; exact le_P2 (ih.2 _ hy.2.1 h')⟩
-  | om f => exact fun ih => ⟨fun t => .c2 hN (ih.1 t), fun y hy h => (lt_c2 h).elim (⟨Z, · _⟩) fun ⟨_, e, h'⟩ => by
-      subst e; exact (ih.2 _ hy.2.1 h').imp fun _ => lt_P2⟩
+  | om f => exact fun ih => ⟨fun t => .c2 hN (ih.1 t), fun y hy h =>
+    (lt_c2 h).elim (.of_lt fun _ => · _) fun ⟨_, e, h'⟩ => by
+      subst e; exact Fw.B (L := Tt) (.c2 .refl .nil) (ih.2 _ hy.2.1 h')⟩
   | Mah l f => exact fun ⟨hf, hb⟩ => ⟨fun X => .c2 (hl hf hb (.inr rfl)) (hf X), congrArg (P a b) hb⟩
   | Om l h A E =>
     intro hx
@@ -450,25 +505,82 @@ theorem Fw.big {h C p q} (hC : Fw l (Lm l h) C p q) (h1 : M l ≤ h (M l)) (hN :
     exact absurd_le (lt_P1' h) (le_le h1 (hLa rfl))
   | c2 _ _ ih => exact ih hN.2.1 (trans hN.2.2.1 h)
 
-/-- 基本列の項はもとの項より小さい。可算な標準形の `dom` は `Mah`・`Om` にならず、項は標準形で、もとの項に追いつく。 -/
-theorem fund_spec (hs : isNF s) : (∀ t, Dm s t → fund s t < s) ∧ (s < P 0 (M 0) Z →
-    (∀ t, isNF (fund s t) ∧ fund s t ≤ s) ∧ ∀ x, isNF x → x < s → ∃ t, Dm s t ∧ x ≤ fund s t) := by
-  have hg := good hs
-  unfold fund Dm
-  revert hg
-  cases df s with
-  | zero => rintro rfl; exact ⟨nofun, fun _ => ⟨fun _ => ⟨trivial, .inr rfl⟩, fun _ _ h => (not_lt_Z _ h).elim⟩⟩
-  | one => exact fun ⟨h, h'⟩ => ⟨fun _ _ => h.lt, fun _ => ⟨fun _ => ⟨h.nf, .inl h.lt⟩, fun x hx hl =>
-      ⟨Z, trivial, h' x hx hl⟩⟩⟩
-  | om => exact fun ⟨h, h'⟩ => ⟨fun t _ => (h t).lt, fun _ => ⟨fun t => ⟨(h t).nf, .inl (h t).lt⟩, fun x hx hl =>
-      (h' x hx hl).imp fun _ h => ⟨trivial, .inl h⟩⟩⟩
-  | Mah l => exact fun ⟨hf, e⟩ => ⟨fun _ h => e ▸ hf.mono h, fun h => absurd_le h (e ▸ le_le (t := M l)
-      (.inl (.inl l.succ_pos)) ((hf _).ge (.inr rfl)))⟩
-  | Om =>
-    rintro ⟨⟨hg, _, _, _, hh⟩, rfl⟩
-    exact ⟨fun _ h => hg.mono h, fun h => ((hg Z).big ((hh _).ge (.inr rfl)) hs h).elim⟩
+/-- 添字がすべて `n` 未満の標準形 `x` は、`P n x Z` に包めばどのレベルの条件も満たす。 -/
+theorem pad {n} (hx : isNF x) (h : top x ≤ n) : isNF (P l (P n x Z) Z) ∧ ∀ β, J l β (P l (P n x Z) Z) := by
+  have ht := top_lt h
+  have hS {m β} : ∀ {y φ}, top y ≤ n → H m β (· < P m (P n x Z) Z) φ y := fun {y} => by
+    induction y with
+    | Z => exact fun _ => trivial
+    | P i u v ihu ihv =>
+      intro φ h
+      simp only [top, Nat.max_le] at h
+      exact ⟨fun _ => ⟨ihu h.2.1, ihv h.2.2⟩, fun e _ =>
+        ⟨e ▸ lt_P1 (lt_le (top_lt h.2.1) (le_P1 (Z_le _))), ihu h.2.1, ihv h.2.2⟩⟩
+  have hB : isNF (P n x Z) := ⟨hx, trivial, trivial, fun _ h => triv (lt_le ht (.inl (.inl h))), triv ht⟩
+  have hH {m β φ} : H m β (· < P m (P n x Z) Z) φ (P n x Z) :=
+    ⟨fun _ => ⟨hS h, trivial⟩, fun e _ => ⟨e ▸ lt_P1 (lt_le ht (le_P1 (Z_le _))), hS h, trivial⟩⟩
+  exact ⟨⟨hB, trivial, trivial, fun _ _ => hH, J_good hB hH⟩, fun _ => J_P.2 hH⟩
+
+/-- 文脈 `C` の穴に入れて `y` に追いつく、しきい値によらず条件を満たす標準形。 -/
+theorem Cx.exists_ge (hC : Cx m L C) (h : y < C (M l)) : ∃ w, y ≤ C w ∧ w < M l ∧ isNF w ∧ ∀ β, J l β w := by
+  obtain h | ⟨κ, h, h1⟩ := hC.split h
+  · exact ⟨Z, .inl h, trivial, trivial, fun _ => trivial⟩
+  refine ⟨P l (P (top κ) Z Z) Z, .inl (h.lt ?_), .inl .refl, pad trivial (Nat.zero_le _)⟩
+  cases κ with
+  | Z => trivial
+  | P =>
+    exact (Nat.lt_or_eq_of_le (P_M.1 h1)).imp id
+      (⟨·, .inl (top_lt (Nat.le_trans (Nat.le_max_left ..) (Nat.le_max_right ..)))⟩)
 
 end T
+
+/-- 標準形 `a` の基本列は、標準形の項だけを通って `a` に追いつく。 -/
+theorem exists_fundStep {a b : T} (ha : isNF a) (hb : isNF b) (h : b < a) :
+    ∃ t, Dm a t ∧ isNF (fund a t) ∧ b ≤ fund a t := by
+  have hg := good ha
+  unfold fund Dm
+  revert hg
+  cases df a with
+  | zero => rintro rfl; exact (not_lt_Z _ h).elim
+  | one => exact fun hg => ⟨Z, trivial, hg.1.nf, hg.2 b hb h⟩
+  | om => exact fun hg => (hg.2 b hb h).1.imp fun t h => ⟨trivial, (hg.1 t).nf, .inl h⟩
+  | Mah =>
+    rintro ⟨hf, rfl⟩
+    exact (hf.exists_ge h).imp fun _ ⟨h1, h2, h3, _⟩ => ⟨h2, NFmah hf ha h3 h2, h1⟩
+  | Om =>
+    rintro ⟨⟨hg, _, _, _, hh⟩, rfl⟩
+    exact ((hg.in hh).exists_ge h).elim fun w ⟨h1, h2, h3, h4⟩ =>
+      ⟨P _ _ Z, lt_P1 (hh.mono h2), NFom hh hg ha h2 (NFin hh ((hg _).nf ha) h3 h2 (h4 _)), h1⟩
+
+/-- バッハマン性。`df b` が `.Om` でなければ `u = Z` でよい。`.Om` のときは番号に下限が要る。 -/
+theorem bachmann {a b t u : T} {f : T → T} (ha : isNF a) (hb : isNF b) (hd : df a = .om f) (h1 : fund a t < b)
+    (h2 : b < a) (hu : ∀ l h A E, df b = .Om l h A E → P l (h Z) Z ≤ u) : fund a t ≤ fund b u := by
+  simp only [fund, hd] at h1 ⊢
+  have h := ((hd ▸ good ha).2 b hb h2).2 t h1
+  have hg := good hb
+  split <;> rename_i e <;> rw [e] at h hg <;> first
+    | exact h.elim
+    | exact h
+    | exact h u
+    | exact le_le (h Z) (hg.1.1.le (hu _ _ _ _ e))
+
+/-- 基本列の項はもとの項より小さい。可算な標準形の `dom` は `Mah`・`Om` にならず、項は標準形で、もとの項に追いつく。 -/
+theorem T.fund_spec {s : T} (hs : isNF s) : (∀ t, Dm s t → fund s t < s) ∧ (s < P 0 (M 0) Z →
+    (∀ t, isNF (fund s t) ∧ fund s t ≤ s) ∧ ∀ x, isNF x → x < s → ∃ t, Dm s t ∧ x ≤ fund s t) := by
+  have H : (∀ t, Dm s t → fund s t < s) ∧ (s < P 0 (M 0) Z → ∀ t, isNF (fund s t) ∧ fund s t ≤ s) := by
+    have hg := good hs
+    unfold fund Dm
+    revert hg
+    cases df s with
+    | zero => rintro rfl; exact ⟨nofun, fun _ _ => ⟨trivial, .inr rfl⟩⟩
+    | one => exact fun h => ⟨fun _ _ => h.1.lt, fun _ _ => ⟨h.1.nf, .inl h.1.lt⟩⟩
+    | om => exact fun h => ⟨fun t _ => (h.1 t).lt, fun _ t => ⟨(h.1 t).nf, .inl (h.1 t).lt⟩⟩
+    | Mah l => exact fun ⟨hf, e⟩ => ⟨fun _ h => e ▸ hf.mono h, fun h => absurd_le h (e ▸ le_le (t := M l)
+        (.inl (.inl l.succ_pos)) ((hf _).ge (.inr rfl)))⟩
+    | Om =>
+      rintro ⟨⟨hg, _, _, _, hh⟩, rfl⟩
+      exact ⟨fun _ h => hg.mono h, fun h => ((hg Z).big ((hh _).ge (.inr rfl)) hs h).elim⟩
+  exact H.imp id fun h k => ⟨h k, fun x hx hl => (exists_fundStep hs hx hl).imp fun _ h => ⟨h.1, h.2.2⟩⟩
 
 instance decNF : ∀ x, Decidable (isNF x)
 | Z => .isTrue trivial
@@ -482,5 +594,7 @@ instance decNF : ∀ x, Decidable (isNF x)
 def isNF.check (x : T) : Bool := decide (isNF x)
 
 #print axioms T.fund_spec
+#print axioms exists_fundStep
+#print axioms bachmann
 
 end SideMushroom
