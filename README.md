@@ -28,7 +28,7 @@ Buchholz の ψ と、その仲間の順序数表記を三つ、Lean 4 で形式
 |---|---|---|---|
 | `fundStep` の整礎性 | `fundStep_wellFounded`（すべての項）<br>WellFounded.lean | `fundStep_wellFounded`（標準形）<br>WellFounded.lean | `SubOT.fundStep_wellFounded`（`isSubOT`）<br>isOT.lean |
 | 標準形の上での `<` の整礎性 | `wf_NF`<br>isNF.lean | `wf_NF`<br>WellFounded.lean | `T.nf_wf`<br>WellFounded.lean |
-| 標準形が基本列で閉じること | `isNF_fund`<br>isNF.lean | `isNF_fund`<br>isNF.lean | `T.fund_spec`（`P 0 (P 1 Z Z) Z` 未満）<br>isNF.lean |
+| 標準形が基本列で閉じること | `isNF_fund`<br>isNF.lean | `isNF_fund`<br>isNF.lean | `isNF_fund`<br>isNF.lean |
 | 基本列の共終性 | `exists_fundStep`、`fund_cofinal`<br>isNF.lean | `exists_fundStep`、`fund_cofinal`<br>isNF.lean | `exists_fundStep`（標準形）<br>isNF.lean<br>`fund_cofinal`（`isOT`）<br>isOT.lean |
 | 共終数が `Om`（`SideMushroom` では `Mah` か `Om`）のとき、`fund a` が正規関数であること | `fund_mono`、`fund_cont`<br>isNF.lean | `fund_mono`、`fund_cont`<br>isNF.lean | `fund_mono`、`fund_cont`<br>isNF.lean |
 | バッハマン性 | `bachmann`<br>isNF.lean | `bachmann`<br>isNF.lean | `bachmann`<br>isNF.lean |
