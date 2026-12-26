@@ -1,5 +1,9 @@
 import BuchholzsPsi.Buchholz.isNF
 
+/-! 書き換えた `<`・`G`・`isNF` が元の定義と同値なことの証明。`Orig` の中が元の定義そのまま。 -/
+
+namespace Buchholz
+
 open T
 
 namespace Orig
@@ -62,13 +66,13 @@ theorem le_iff {s t : T} : oLE.le s t ↔ s ≤ t := by
   change _ ↔ comp s t = .lt ∨ _
   cases comp s t <;> simp
 
-theorem G_iff {u : Nat} {x : T} : ∀ {t : T}, x ∈ G u t ↔ _root_.G u x t
-| Z => by simp [G, _root_.G]
+theorem G_iff {u : Nat} {x : T} : ∀ {t : T}, x ∈ G u t ↔ Buchholz.G u x t
+| Z => by simp [G, Buchholz.G]
 | P s0 s1 s2 => by
-  simp only [G, _root_.G, List.mem_append, ← @G_iff u x s1, ← @G_iff u x s2]
+  simp only [G, Buchholz.G, List.mem_append, ← @G_iff u x s1, ← @G_iff u x s2]
   split <;> simp [*] <;> constructor <;> rintro (h | h) <;> simp [h]
 
-theorem head_iff {s0 : Nat} {s1 s2 : T} (h : _root_.isNF s2) :
+theorem head_iff {s0 : Nat} {s1 s2 : T} (h : Buchholz.isNF s2) :
     oLE.le (head s2) (P s0 s1 Z) ↔ s2 < P s0 s1 s2 := by
   rw [le_iff]
   cases s2 with
@@ -81,7 +85,7 @@ theorem head_iff {s0 : Nat} {s1 s2 : T} (h : _root_.isNF s2) :
     · rintro ((h | ⟨h, h' | h'⟩) | h) <;> simp_all
     · rintro (h | ⟨h, h' | h'⟩) <;> simp_all
 
-theorem isNF_iff : ∀ {t : T}, isNF t ↔ _root_.isNF t
+theorem isNF_iff : ∀ {t : T}, isNF t ↔ Buchholz.isNF t
 | Z => ⟨fun _ => trivial, fun _ => .z⟩
 | P s0 s1 s2 => by
   constructor
@@ -96,3 +100,5 @@ theorem isNF_iff : ∀ {t : T}, isNF t ↔ _root_.isNF t
 end Orig
 #print axioms Orig.isNF_iff
 #print axioms Orig.lt_iff
+
+end Buchholz

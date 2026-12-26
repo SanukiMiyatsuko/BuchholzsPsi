@@ -1,6 +1,8 @@
 import BuchholzsPsi.ExtendedBuchholz.isOT
 
-/-! 書き換えた定義が元の level1.lean の定義と同値なことの証明。`Orig` の中が元の定義そのまま。 -/
+/-! 書き換えた定義が元の定義と同値なことの証明。`Orig` の中が元の定義そのまま。 -/
+
+namespace ExtendedBuchholz
 
 open T
 
@@ -134,7 +136,7 @@ theorem le_iff {s t : T} : oLE.le s t ↔ s ≤ t := by
 theorem not_lt {s t : T} : ¬ s < t ↔ t ≤ s :=
   ⟨(total s t).resolve_left, fun h h' => absurd_le h' h⟩
 
-theorem iter_eq (F : T → T) : ∀ t, iter F t = _root_.iter F t
+theorem iter_eq (F : T → T) : ∀ t, iter F t = ExtendedBuchholz.iter F t
 | Z => rfl
 | P _ _ t => congrArg F (iter_eq F t)
 
@@ -171,22 +173,22 @@ theorem df_eq : ∀ s : T, dom s = (df s).1 ∧ fund s = (df s).2
   · rw [dom]; simp [h1, df]
   · funext t; rw [fund]; simp [h2, df]
 
-theorem dom_eq : dom = _root_.dom := funext fun s => (df_eq s).1
+theorem dom_eq : dom = ExtendedBuchholz.dom := funext fun s => (df_eq s).1
 
-theorem fund_eq : fund = _root_.fund := funext fun s => (df_eq s).2
+theorem fund_eq : fund = ExtendedBuchholz.fund := funext fun s => (df_eq s).2
 
-theorem Lim_eq : ∀ n, Lim n = _root_.Lim n
+theorem Lim_eq : ∀ n, Lim n = ExtendedBuchholz.Lim n
 | 0 => rfl
 | n + 1 => congrArg (P · Z Z) (Lim_eq n)
 
-theorem isOT_iff {s : T} : isOT s ↔ _root_.isOT s := by
+theorem isOT_iff {s : T} : isOT s ↔ ExtendedBuchholz.isOT s := by
   constructor <;> intro h <;> induction h
   · rw [Lim_eq]; exact .base _
   · rw [fund_eq]; exact .step _ _ ‹_›
   · rw [← Lim_eq]; exact .base _
   · rw [← fund_eq]; exact .step _ _ ‹_›
 
-theorem isSubT_iff {s t : T} : isSubT s t ↔ _root_.isSubT s t := by
+theorem isSubT_iff {s t : T} : isSubT s t ↔ ExtendedBuchholz.isSubT s t := by
   constructor <;> intro h <;> induction h
   · exact .refl
   · exact .sub ‹_›
@@ -197,7 +199,7 @@ theorem isSubT_iff {s t : T} : isSubT s t ↔ _root_.isSubT s t := by
   · exact .arg ‹_›
   · exact .tail ‹_›
 
-theorem isSubOT_iff {s : T} : isSubOT s ↔ _root_.isSubOT s :=
+theorem isSubOT_iff {s : T} : isSubOT s ↔ ExtendedBuchholz.isSubOT s :=
   exists_congr fun _ => and_congr isOT_iff isSubT_iff
 
 theorem B_iff {u : T} {S : T → Prop} : ∀ {t : T}, B u S t ↔ ∀ x ∈ G u t, S x
@@ -211,7 +213,7 @@ theorem B_iff {u : T} {S : T → Prop} : ∀ {t : T}, B u S t ↔ ∀ x ∈ G u 
     simp only [h, ite_false, List.not_mem_nil, or_false]
     exact ⟨And.left, fun h => ⟨h, fun k => (h' k).elim⟩⟩
 
-theorem head_iff {s0 s1 s2 : T} (h : _root_.isNF s2) :
+theorem head_iff {s0 s1 s2 : T} (h : ExtendedBuchholz.isNF s2) :
     oLE.le (head s2) (P s0 s1 Z) ↔ s2 < P s0 s1 s2 := by
   rw [le_iff]
   cases s2 with
@@ -226,7 +228,7 @@ theorem head_iff {s0 s1 s2 : T} (h : _root_.isNF s2) :
       · exact .inr ⟨rfl, .inr ⟨rfl, hc⟩⟩
     · exact .imp id (.imp id (.imp id fun h => ⟨h.1, .inr rfl⟩))
 
-theorem isNF_iff : ∀ {t : T}, isNF t ↔ _root_.isNF t
+theorem isNF_iff : ∀ {t : T}, isNF t ↔ ExtendedBuchholz.isNF t
 | Z => ⟨fun _ => trivial, fun _ => .z⟩
 | P s0 s1 s2 => by
   constructor
@@ -243,12 +245,12 @@ theorem isNF_iff : ∀ {t : T}, isNF t ↔ _root_.isNF t
 /-- 元の定義での `wf_NF`。 -/
 theorem wf_NF : WellFounded (fun a b : {t : T // isNF t} => oLT.lt a.1 b.1) := by
   refine Subrelation.wf ?_
-    (InvImage.wf (fun a : {t : T // isNF t} => ⟨a.1, isNF_iff.mp a.2⟩) _root_.wf_NF)
+    (InvImage.wf (fun a : {t : T // isNF t} => ⟨a.1, isNF_iff.mp a.2⟩) ExtendedBuchholz.wf_NF)
   exact fun h => lt_iff.mp h
 
 /-- 元の定義での `isSubOT_iff_isNF`。 -/
 theorem isSubOT_iff_isNF (s : T) : isSubOT s ↔ isNF s :=
-  isSubOT_iff.trans ((_root_.isSubOT_iff_isNF s).trans isNF_iff.symm)
+  isSubOT_iff.trans ((ExtendedBuchholz.isSubOT_iff_isNF s).trans isNF_iff.symm)
 
 end Orig
 
@@ -256,3 +258,5 @@ end Orig
 #print axioms Orig.fund_eq
 #print axioms Orig.wf_NF
 #print axioms Orig.isSubOT_iff_isNF
+
+end ExtendedBuchholz

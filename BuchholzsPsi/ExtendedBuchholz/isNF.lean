@@ -1,7 +1,12 @@
 import BuchholzsPsi.ExtendedBuchholz.WellFounded
 
-/-! 標準形の上での `fund` の性質: 標準形で閉じること、バッハマン性、`<` と `fundStep` の推移閉包の
-同値、正規関数であること。 -/
+/-! 標準形の上での `fund` の性質: 標準形で閉じること、共終性、バッハマン性、`<` と `fundStep` の推移閉包の
+同値、正規関数であること。
+
+標準形で閉じること（`isNF_fund`）は、W. Buchholz, A new system of proof-theoretic ordinal functions (1986) の
+Lemma 3.3〜3.6 の考え方を、添字も項の場合に広げたもの。`K` が ◁_z に、`B_self` が Lemma 3.4 にあたる。 -/
+
+namespace ExtendedBuchholz
 
 open T
 
@@ -17,7 +22,7 @@ def Bach (g : T → T) (b : T) : Prop := (∃ t, b < g t) ∧ ∀ t, b < g t ∨
 /-- `c' ≤ e ≤ c` のとき、`G u c'` の元は `G u e` の元で抑えられる。 -/
 def K (c' c u y : T) : Prop := ∀ e, c' ≤ e → e ≤ c → B u (· < y) e → B u (· < y) c'
 
-theorem _root_.T_lt_total (s t : T) : s < t ∨ s = t ∨ t < s :=
+theorem _root_.ExtendedBuchholz.T_lt_total (s t : T) : s < t ∨ s = t ∨ t < s :=
   (total s t).imp_right fun h => h.symm.imp_left .symm
 
 theorem le_P {a b c a' b' c' : T} :
@@ -91,7 +96,7 @@ theorem sh_Om {m a : T} (hd : dom a = .Om m) : ∃ k, Fr .one k ∧ k Z = m ∧ 
   rw [h4]
   exact ⟨_, ‹_›, rfl, h2, h3⟩
 
-theorem _root_.fund_mono {m a x y : T} (hd : dom a = .Om m) (h : x < y) : fund a x < fund a y :=
+theorem _root_.ExtendedBuchholz.fund_mono {m a x y : T} (hd : dom a = .Om m) (h : x < y) : fund a x < fund a y :=
   have ⟨_, _, _, hf, _⟩ := sh_Om hd
   hf.mono h
 
@@ -100,7 +105,7 @@ theorem iter_lt {F : T → T} (h0 : Z < F Z) (h : ∀ {x y}, x < y → F x < F y
 | Z => h h0
 | P _ _ t => h (iter_lt h0 h _ _ t)
 
-theorem _root_.fund_om_lt (u v t : T) {a : T} (ha : dom a = .om) :
+theorem _root_.ExtendedBuchholz.fund_om_lt (u v t : T) {a : T} (ha : dom a = .om) :
     fund a t < fund a (P u v t) := by
   obtain ⟨c, g, h, h1, h2, h3, h4⟩ := sh a (by rintro rfl; cases ha)
   rw [ha] at h1 h2
@@ -351,7 +356,7 @@ theorem Sh.nf {c t : T} {d : Cof} {g : T → T} (h : Sh c d g) (hc : isNF c)
     have ⟨⟨h, _⟩, H⟩ := iter_ind (step _ h0) step t
     exact ⟨h, fun u y _ => K_P1 (H u y)⟩
 
-theorem _root_.isNF_fund {a t : T} (ha : isNF a)
+theorem _root_.ExtendedBuchholz.isNF_fund {a t : T} (ha : isNF a)
     (ht : ∀ m, dom a = .Om m → isNF t ∧ index_Prop m t) : isNF (fund a t) := by
   by_cases h0 : a = Z
   · rw [h0]; trivial
@@ -377,7 +382,7 @@ theorem exists_gt : ∀ {x : T}, isNF x → ∃ t, isNF t ∧ (∀ l, index_Prop
   ⟨P _ _ t, ⟨h.1, h.2.1, h1, h.2.2.2.1, h5⟩, fun l h => ⟨h.1, h2 l h.2⟩, lt_P2 h3,
     fun _ _ h => h.imp_right (.imp_right (.imp_right fun ⟨e, _⟩ => ⟨e, h5⟩))⟩
 
-theorem _root_.exists_fundStep {a b : T} (hb : isNF b) (h : b < a) :
+theorem _root_.ExtendedBuchholz.exists_fundStep {a b : T} (hb : isNF b) (h : b < a) :
     ∃ t, (∀ m, dom a = .Om m → isNF t ∧ index_Prop m t) ∧
       (b < fund a t ∨ dom a = .one ∧ b = fund a t) := by
   cases ha : dom a with
@@ -400,12 +405,12 @@ theorem _root_.exists_fundStep {a b : T} (hb : isNF b) (h : b < a) :
     rw [ha] at h1 h2
     cases h1 <;> exact ⟨Z, nofun, h4 ▸ (h2.le hb (h3 ▸ h)).imp_right (⟨rfl, ·⟩)⟩
 
-theorem _root_.fund_cofinal {m a b : T} (hd : dom a = .Om m) (hb : isNF b) (h : b < a) :
+theorem _root_.ExtendedBuchholz.fund_cofinal {m a b : T} (hd : dom a = .Om m) (hb : isNF b) (h : b < a) :
     ∃ t, isNF t ∧ index_Prop m t ∧ b < fund a t :=
   have ⟨t, ht, h⟩ := exists_fundStep hb h
   ⟨t, (ht m hd).1, (ht m hd).2, h.resolve_right fun h => nomatch hd.symm.trans h.1⟩
 
-theorem _root_.fund_cont {m a x y : T} (hd : dom a = .Om m) (hx : isNF x) (hy : isNF y)
+theorem _root_.ExtendedBuchholz.fund_cont {m a x y : T} (hd : dom a = .Om m) (hx : isNF x) (hy : isNF y)
     (hm : index_Prop m y) (h0 : dom y ≠ .zero) (h1 : dom y ≠ .one) (h : x < fund a y) :
     ∃ z, (isNF z ∧ index_Prop m z ∧ z < y) ∧ x < fund a z := by
   have ⟨_, _, _, hf, _⟩ := sh_Om hd
@@ -445,16 +450,16 @@ theorem transGen_of_lt {a b : {t : T // isNF t}} :
     · exact .tail (ih ⟨_, isNF_fund a.2 ht⟩ ha h') ha
     · exact .single (e ▸ ha)
 
-theorem _root_.lt_iff_transGen {a b : T} (ha : isNF a) (hb : isNF b) :
+theorem _root_.ExtendedBuchholz.lt_iff_transGen {a b : T} (ha : isNF a) (hb : isNF b) :
     b < a ↔ Relation.TransGen fundStep b a :=
   ⟨fun h => transGen_val (transGen_of_lt (a := ⟨a, ha⟩) (b := ⟨b, hb⟩) h), transGen_lt⟩
 
-theorem _root_.lt_iff_transGen_NF {a b : {t : T // isNF t}} :
+theorem _root_.ExtendedBuchholz.lt_iff_transGen_NF {a b : {t : T // isNF t}} :
     b.1 < a.1 ↔ Relation.TransGen (fun b a : {t : T // isNF t} => fundStep b.1 a.1) b a :=
   ⟨transGen_of_lt, fun h => transGen_lt (transGen_val h)⟩
 
 /-- バッハマン性。`dom b` が `.Om` でなければ `u = Z` でよい。 -/
-theorem _root_.bachmann {a b t u : T} (hb : isNF b) (ha : dom a = .om) (h1 : fund a t < b)
+theorem _root_.ExtendedBuchholz.bachmann {a b t u : T} (hb : isNF b) (ha : dom a = .om) (h1 : fund a t < b)
     (h2 : b < a) (hu : ∀ l, dom b = .Om l → P l Z Z ≤ u) : fund a t ≤ fund b u :=
   (((Bach_fund ha hb h2).2 t).resolve_left fun h => irrefl _ (trans h h1)).2 u hu |>.resolve_left
     fun h => irrefl _ (h ▸ h1)
@@ -470,3 +475,5 @@ end T
 #print axioms lt_iff_transGen
 #print axioms lt_iff_transGen_NF
 #print axioms bachmann
+
+end ExtendedBuchholz

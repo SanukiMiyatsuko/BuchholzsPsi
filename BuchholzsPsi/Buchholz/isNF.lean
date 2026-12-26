@@ -1,5 +1,14 @@
 import BuchholzsPsi.Buchholz.WellFounded
 
+/-! 順序 `<` と標準形 `isNF` の定義、標準形の上での `fund` の性質: 標準形で閉じること、共終性、
+バッハマン性、`<` と `fundStep` の推移閉包の同値、正規関数であること。
+
+`G`・`isNF` は W. Buchholz, A new system of proof-theoretic ordinal functions (1986) の 2 節の G_u と OT。
+標準形で閉じること（`isNF_fund`）は同じ論文の Lemma 3.3 で、`K` は ◁_z に、
+`G_lt`・`K_P1`・`K_P2`・`K_Om`・`K_om` は Lemma 3.4〜3.6 にあたる。共終性とバッハマン性はこの論文にはない。 -/
+
+namespace Buchholz
+
 open T
 
 section NF
@@ -539,3 +548,5 @@ end NF
 #print axioms fund_cofinal
 #print axioms fund_cont
 #print axioms lt_iff_transGen_NF
+
+end Buchholz

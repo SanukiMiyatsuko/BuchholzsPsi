@@ -1,4 +1,12 @@
-/-! 項・順序・標準形 `isNF`・`dom`・`fund` の定義と、標準形の上で `<` と `fundStep` が整礎なこと。 -/
+/-! 拡張 Buchholz の ψ の表記系の項・順序・標準形 `isNF`・`dom`・`fund` の定義と、
+標準形の上で `<` と `fundStep` が整礎なこと。
+
+定義は P進大好きbot, Ordinal Notation Associated to Extended Buchholz's OCF (2019) と、
+みずどら, EBOCFの順序数表記と標準形判定 (2024) による。`fund` は後続の引数の場合に、記事より番号が一つ進んでいる。
+整礎性は T. Arai, Wellfoundedness proof with the maximal distinguished set (arXiv:2211.08619) の方法による。
+`D.agree` が Prop 3.13、`W_A`・`W_of_A` が Prop 3.14 にあたる。 -/
+
+namespace ExtendedBuchholz
 
 inductive T where
 | Z
@@ -246,7 +254,7 @@ theorem W_of_isNF : ∀ {t : T}, isNF t → W t
 | Z, _ => W_Z
 | P _ _ _, h => W_P (W_of_isNF h.2.1) (W_of_isNF h.1) (W_of_isNF h.2.2.1) h
 
-theorem _root_.wf_NF : WellFounded fun a b : {t : T // isNF t} => a.1 < b.1 :=
+theorem _root_.ExtendedBuchholz.wf_NF : WellFounded fun a b : {t : T // isNF t} => a.1 < b.1 :=
   ⟨fun t => Subrelation.accessible (fun {a _} h => ⟨W_of_isNF a.2, h⟩)
     (InvImage.accessible Subtype.val (W_acc (W_of_isNF t.2)))⟩
 
@@ -311,13 +319,13 @@ theorem Sh.lt {s t : T} {d : Cof} {g : T → T} (h : Sh s d g)
   | succ hk => cases t <;> exact lt_P1 (hk.mono trivial)
   | lim hk hf _ => cases t <;> exact lt_P1 (hf.mono (.inl (hk.mono trivial)))
 
-theorem _root_.fundStep_lt {a b : T} : fundStep b a → b < a := by
+theorem _root_.ExtendedBuchholz.fundStep_lt {a b : T} : fundStep b a → b < a := by
   intro ⟨h0, t, ht, hb⟩
   have ⟨c, g, h, h1, h2, h3, h4⟩ := sh a h0
   rw [hb, h4, h3]
   exact h2.mono (h1.lt ht)
 
-theorem _root_.fundStep_wellFounded :
+theorem _root_.ExtendedBuchholz.fundStep_wellFounded :
     WellFounded fun b a : {t : T // isNF t} => fundStep b.1 a.1 :=
   Subrelation.wf fundStep_lt wf_NF
 
@@ -325,3 +333,5 @@ end T
 
 #print axioms wf_NF
 #print axioms fundStep_wellFounded
+
+end ExtendedBuchholz

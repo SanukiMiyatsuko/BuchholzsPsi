@@ -1,3 +1,11 @@
+/-! Buchholz の ψ の表記系の項と基本列の定義、基本列の整礎性。
+
+`dom`・`fund` と証明（`isW`・`A_v`・`W_star`）は
+W. Buchholz, An independence result for (Π¹₁-CA)+BI (1987) の 2 節による。
+ただし添字は自然数だけとし、`dom s1 = .Om l` で `s0 ≤ l` のときの `fund` は、共終になるよう反復に替えた。 -/
+
+namespace Buchholz
+
 inductive T where
 | Z
 | P (s0 : Nat) (s1 s2 : T)
@@ -189,3 +197,5 @@ theorem fundStep_wellFounded : WellFounded fundStep := by
   · exact hf t (ht m hd) (isW_of_index_Prop (ht m hd))
 
 #print axioms fundStep_wellFounded
+
+end Buchholz
