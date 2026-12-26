@@ -1,7 +1,8 @@
 import BuchholzsPsi.SideMushroom.isNF
 
 /-! `isOT`・`isSubOT` の定義と、`isOT x ↔ isNF x ∧ x < P 0 (P 1 Z Z) Z`、`isNF x ↔ isSubOT x`。
-そこから、`isOT` の上での基本列の共終性、`isSubOT` の上での `<` と `fundStep` の整礎性、`isSubOT` の有限の判定。 -/
+そこから、`isOT` の上での基本列の共終性、`isSubOT` の上での `<` と `fundStep` の整礎性と、
+`<` と `fundStep` の推移閉包の同値、`isSubOT` の有限の判定。 -/
 
 namespace SideMushroom
 
@@ -18,24 +19,13 @@ inductive isSubT : T → T → Prop where
 
 def isSubOT (s : T) : Prop := ∃ y, isOT y ∧ isSubT s y
 
-theorem pad {n} (hx : isNF x) (h : top x ≤ n) : isNF (P 0 (P 0 (P n x Z) Z) Z) := by
-  have ht := top_lt h
-  have hS {m β} : ∀ {y φ}, top y ≤ n → H m β (· < P m (P n x Z) Z) φ y := fun {y} => by
-    induction y with
-    | Z => exact fun _ => trivial
-    | P i u v ihu ihv =>
-      intro φ h
-      simp only [top, Nat.max_le] at h
-      exact ⟨fun _ => ⟨ihu h.2.1, ihv h.2.2⟩, fun e _ =>
-        ⟨e ▸ lt_P1 (lt_le (top_lt h.2.1) (le_P1 (Z_le _))), ihu h.2.1, ihv h.2.2⟩⟩
-  have hB : isNF (P n x Z) := ⟨hx, trivial, trivial, fun _ h => triv (lt_le ht (.inl (.inl h))), triv ht⟩
-  have hH {m β φ} : H m β (· < P m (P n x Z) Z) φ (P n x Z) :=
-    ⟨fun _ => ⟨hS h, trivial⟩, fun e _ => ⟨e ▸ lt_P1 (lt_le ht (le_P1 (Z_le _))), hS h, trivial⟩⟩
-  exact ⟨⟨hB, trivial, trivial, fun _ _ => hH, J_good hB hH⟩, trivial, trivial, fun _ hl => triv (.inl hl), J_P.2 hH⟩
+theorem isNF_base {n} (hx : isNF x) (h : top x ≤ n) : isNF (P 0 (P 0 (P n x Z) Z) Z) :=
+  have h := pad hx h
+  ⟨h.1, trivial, trivial, fun _ hl => triv (.inl hl), h.2 _⟩
 
 theorem isOT.nf {s : T} (h : isOT s) : isNF s ∧ s < P 0 (M 0) Z := by
   induction h with
-  | base n => exact ⟨pad trivial (Nat.zero_le n), .inr ⟨rfl, .inl (.inl Nat.zero_lt_one)⟩⟩
+  | base n => exact ⟨isNF_base trivial (Nat.zero_le n), .inr ⟨rfl, .inl (.inl Nat.zero_lt_one)⟩⟩
   | step s t _ ih =>
     have h := ((fund_spec ih.1).2 ih.2).1 t
     exact ⟨h.1, le_lt h.2 ih.2⟩
@@ -68,7 +58,7 @@ theorem isSubT.nf : ∀ {x y}, isSubT x y → isNF y → isNF x
 
 theorem isNF_iff_isSubOT (x : T) : isNF x ↔ isSubOT x := by
   constructor
-  · exact fun h => ⟨_, (isOT_iff _).2 ⟨pad h .refl,
+  · exact fun h => ⟨_, (isOT_iff _).2 ⟨isNF_base h .refl,
       .inr ⟨rfl, .inl (.inl Nat.zero_lt_one)⟩⟩, .arg (.arg (.arg (.refl x)))⟩
   · exact fun ⟨y, hy, h⟩ => h.nf hy.nf.1
 
@@ -78,15 +68,30 @@ namespace SubOT
 
 instance : LT SubOT := ⟨fun x y => x.1 < y.1⟩
 
+theorem nf (x : SubOT) : isNF x.1 := (isNF_iff_isSubOT _).2 x.2
+
 theorem wellFounded : WellFounded fun a b : SubOT => a < b :=
-  Subrelation.wf (fun {x _} h => ⟨(isNF_iff_isSubOT _).2 x.2, h⟩) (InvImage.wf (·.1) nf_wf)
+  Subrelation.wf (fun {x _} h => ⟨x.nf, h⟩) (InvImage.wf (·.1) nf_wf)
 
 instance : WellFoundedRelation SubOT := ⟨(· < ·), wellFounded⟩
 
 def fundStep (x y : SubOT) : Prop := ∃ t, Dm y.1 t ∧ x.1 = fund y.1 t
 
-theorem fundStep_wellFounded : WellFounded fundStep := Subrelation.wf
-  (fun {x y} ⟨_, h, e⟩ => show x.1 < y.1 from e ▸ (fund_spec ((isNF_iff_isSubOT _).2 y.2)).1 _ h) wellFounded
+theorem fundStep_lt {x y : SubOT} : fundStep x y → x < y := fun ⟨_, h, e⟩ =>
+  show x.1 < y.1 from e ▸ (fund_spec y.nf).1 _ h
+
+theorem fundStep_wellFounded : WellFounded fundStep := Subrelation.wf fundStep_lt wellFounded
+
+theorem lt_iff_transGen {a b : SubOT} : b < a ↔ Relation.TransGen fundStep b a := by
+  constructor <;> intro h
+  · induction a using fundStep_wellFounded.induction with
+    | h a ih =>
+      have ⟨t, h1, h2, h3⟩ := exists_fundStep a.nf b.nf h
+      have ha : fundStep ⟨_, (isNF_iff_isSubOT _).1 h2⟩ a := ⟨t, h1, rfl⟩
+      exact h3.elim (fun h => (ih _ ha h).tail ha) fun h => .single ((Subtype.ext h : b = ⟨_, _⟩) ▸ ha)
+  · induction h with
+    | single h => exact fundStep_lt h
+    | tail _ h ih => exact T.trans ih (fundStep_lt h)
 
 end SubOT
 
@@ -102,6 +107,7 @@ example : isNF (P 1 (P 2 Z Z) Z) ∧ ¬ isNF (P 0 (P 1 (P 2 Z Z) Z) Z) := by dec
 #print axioms fund_cofinal
 #print axioms SubOT.wellFounded
 #print axioms SubOT.fundStep_wellFounded
+#print axioms SubOT.lt_iff_transGen
 #print axioms isNF_iff_isSubOT
 #print axioms isNF.check_iff_isSubOT
 
