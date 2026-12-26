@@ -5,7 +5,3 @@ defaultTargets = ["BuchholzsPsi"]
 [[lean_lib]]
 name = "BuchholzsPsi"
 globs = ["BuchholzsPsi.*"]
-
-[[lean_exe]]
-name = "buchholzspsi"
-root = "Main"
