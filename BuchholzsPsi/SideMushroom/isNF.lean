@@ -1,6 +1,7 @@
 import BuchholzsPsi.SideMushroom.WellFounded
 
 /-! 標準形の上での `fund` の性質: 標準形の項だけを通ってもとの項に追いつくこと（`exists_fundStep`）、
+共終数が ω より大きいときに正規関数であること（`fund_mono`・`fund_cont`）、
 バッハマン性（`bachmann`）、項がもとの項より小さく、可算な標準形では項がすべて標準形になること（`fund_spec`）。
 標準形の有限の判定 `isNF.check`。 -/
 
@@ -552,6 +553,47 @@ theorem exists_fundStep {a b : T} (ha : isNF a) (hb : isNF b) (h : b < a) :
     exact ((hg.in hh).exists_ge h).elim fun w ⟨h1, h2, h3, h4⟩ =>
       ⟨P _ _ Z, lt_P1 (hh.mono h2), NFom hh hg ha h2 (NFin hh ((hg _).nf ha) h3 h2 (h4 _)), h1⟩
 
+/-- 共終数が ω より大きいこと、つまり `Mah` か `Om` の形であること。 -/
+def D.Big : D → Prop
+| .Mah .. | .Om .. => True
+| _ => False
+
+/-- 共終数が ω より大きければ、`fund a` は文脈になる。 -/
+theorem T.fund_cx {a : T} : (df a).Big → Cx 0 Tt (fund a) := by
+  unfold fund
+  fun_induction df a with
+  | case3 | case7 => exact fun _ _ => .nil
+  | case8 _ _ _ _ e _ _ ih | case11 _ _ _ _ _ _ e _ _ ih =>
+    rw [e] at ih
+    dsimp only [D.map]
+    (try split) <;> exact fun h X => .c1 (Nat.zero_le _) (fun _ => trivial) (ih h X)
+  | case12 _ _ c _ ih =>
+    revert ih
+    cases df c <;> dsimp only [D.map] <;> (try split) <;> first
+      | exact fun _ => False.elim
+      | exact fun ih h X => .c2 (Nat.zero_le _) (ih h X)
+  | _ => exact False.elim
+
+theorem fund_mono {a x y : T} (hd : (df a).Big) (h : x < y) : fund a x < fund a y := (fund_cx hd).mono h
+
+/-- 標準形 `x` のすぐ次の標準形。 -/
+theorem T.exists_succ : ∀ {x}, isNF x → ∃ z w, isNF z ∧ x < z ∧ df z = .one w ∧ ∀ {y}, x < y → z ≤ y
+| Z, _ => ⟨P 0 Z Z, Z, ⟨trivial, trivial, trivial, fun _ _ => trivial, trivial⟩, trivial, rfl,
+  @fun | P .., _ => ge_P (Nat.zero_le _)⟩
+| P a b _, h =>
+  have ⟨z, w, h1, h2, h3, h4⟩ := exists_succ h.2.1
+  ⟨P a b z, P a b w, ⟨h.1, h1, le_lt (h4 h.2.2.1) (lt_P2 h2), h.2.2.2⟩, lt_P2 h2,
+    match z, h3 with | P .., h => congrArg (D.map a (P a b)) h,
+    @fun | P .., k => le_P.2 (k.imp id (.imp id (.imp id (.imp id h4))))⟩
+
+/-- `y` が極限なら、`fund a y` は `z < y` での `fund a z` の上限。`Dm a y` なら、`z < y` から `Dm a z` も出る。 -/
+theorem fund_cont {a x y : T} (hd : (df a).Big) (hx : isNF x) (h0 : df y ≠ .zero) (h1 : ∀ w, df y ≠ .one w)
+    (h : x < fund a y) : ∃ z, (isNF z ∧ z < y) ∧ x < fund a z :=
+  ((fund_cx hd).split h).elim
+    (fun h => ⟨Z, ⟨trivial, (Z_le y).resolve_right fun e => h0 (e ▸ rfl)⟩, h⟩) fun ⟨_, hF, hy⟩ =>
+    have ⟨z, w, h2, h3, h4, h5⟩ := exists_succ (hF.nf hx)
+    ⟨z, ⟨h2, (h5 hy).resolve_right fun e => h1 w (e ▸ h4)⟩, hF.lt h3⟩
+
 /-- バッハマン性。`df b` が `.Om` でなければ `u = Z` でよい。`.Om` のときは番号に下限が要る。 -/
 theorem bachmann {a b t u : T} {f : T → T} (ha : isNF a) (hb : isNF b) (hd : df a = .om f) (h1 : fund a t < b)
     (h2 : b < a) (hu : ∀ l h A E, df b = .Om l h A E → P l (h Z) Z ≤ u) : fund a t ≤ fund b u := by
@@ -595,6 +637,8 @@ def isNF.check (x : T) : Bool := decide (isNF x)
 
 #print axioms T.fund_spec
 #print axioms exists_fundStep
+#print axioms fund_mono
+#print axioms fund_cont
 #print axioms bachmann
 
 end SideMushroom
